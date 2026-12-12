@@ -1,0 +1,36 @@
+{% extends "insurance/base.html" %}{% load insurance_tags %}
+{% block title %}شرکت‌های بیمه{% endblock %}
+{% block heading %}شرکت‌های بیمه{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>شرکت‌های بیمه<small>لیست‌های تاییدشده برای گیرندگان ایتای این شرکت‌ها ارسال می‌شود</small></h1>
+  <a class="btn btn--primary" href="{% url 'insurance:insurer_create' %}">{% icon 'add' 18 %} شرکت بیمه جدید</a>
+</div>
+{% if insurers %}
+<div class="grid grid--2">
+  {% for i in insurers %}
+  <section class="card">
+    <div class="card__head">
+      <div class="card__title"><span class="stat__icon stat__icon--info" style="width:38px;height:38px">{% icon 'shield' 20 %}</span>
+        <span>{{ i.name }}<br><span class="muted mono" style="font-size:12px;font-weight:400">{{ i.code }}{% if i.branch %} · {{ i.branch }}{% endif %}</span></span></div>
+      <div style="display:flex;gap:6px;align-items:center">
+        {% if i.is_default %}<span class="badge badge--primary">پیش‌فرض</span>{% endif %}
+        {% if not i.is_active %}{% badge 'removed' 'غیرفعال' %}{% endif %}
+        <a class="btn btn--sm btn--icon" href="{% url 'insurance:insurer_edit' i.pk %}" title="ویرایش">{% icon 'edit' 16 %}</a>
+      </div>
+    </div>
+    {% if i.contacts.all %}
+      <ul class="list-plain">{% for ct in i.contacts.all %}
+        <li><span class="li-icon">{% icon 'call' 18 %}</span><span class="li-main"><span class="li-title">{{ ct.title }}</span><br><span class="li-sub mono">{{ ct.eitaa_id }}{% if ct.phone %} · {{ ct.phone }}{% endif %}</span></span>
+          {% if not ct.is_active %}{% badge 'removed' 'غیرفعال' %}{% endif %}</li>
+      {% endfor %}</ul>
+    {% else %}<div class="card__body"><div class="alert alert--warning" style="margin:0">{% icon 'warning' %} گیرنده ایتا ثبت نشده؛ ارسال لیست ممکن نیست.</div></div>{% endif %}
+    <div class="card__foot" style="justify-content:space-between"><span class="muted">{{ i.sub_count }} لیست ارسال شده</span>
+      <a class="btn btn--sm" href="{% url 'insurance:message_list' %}?insurer={{ i.pk }}">پیام‌ها</a></div>
+  </section>
+  {% endfor %}
+</div>
+{% else %}
+<section class="card">{% include "insurance/partials/empty.html" with title="شرکت بیمه‌ای ثبت نشده" icon_name="shield" %}</section>
+{% endif %}
+{% endblock %}

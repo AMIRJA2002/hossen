@@ -1,0 +1,31 @@
+{% load insurance_tags %}{% if items %}
+<div class="table-wrap"><table class="table">
+  <thead><tr><th>کد ملی</th><th>نام</th>{% if show_sub %}<th>لیست / شرکت درخواست‌دهنده</th>{% endif %}<th>شرکت دیگر</th><th>شرح</th><th>وضعیت</th><th style="text-align:end">رسیدگی</th></tr></thead>
+  <tbody>
+  {% for c in items %}
+    <tr>
+      <td class="mono strong">{{ c.national_code }}</td>
+      <td>{{ c.row.full_name|default:"—" }}</td>
+      {% if show_sub %}<td><a class="mono" href="{% url 'insurance:submission_detail' c.submission_id %}#conflicts">{{ c.submission.ref }}</a><br><span class="muted">{{ c.submission.company }}</span></td>{% endif %}
+      <td class="strong">{{ c.other_company }}{% if c.other_submission %}<br><a class="mono" href="{% url 'insurance:submission_detail' c.other_submission_id %}">{{ c.other_submission.ref }}</a>{% endif %}</td>
+      <td style="min-width:220px;max-width:340px">{{ c.reason }}{% if c.resolution_note %}<div class="muted">یادداشت: {{ c.resolution_note }}</div>{% endif %}</td>
+      <td>{% badge c.status c.get_status_display %}{% if c.resolved_at %}<div class="muted num" style="font-size:12px">{{ c.resolved_at|jdate }} · {{ c.resolved_by.get_username }}</div>{% endif %}</td>
+      <td>
+        {% if c.status == 'open' %}
+        <div class="actions actions--stack">
+          <form method="post" action="{% url 'insurance:conflict_resolve' c.pk %}" data-confirm="کد ملی {{ c.national_code }} از «{{ c.other_company }}» آزاد و به «{{ c.submission.company }}» منتقل شود؟">{% csrf_token %}
+            <input type="hidden" name="action" value="transfer"><input type="hidden" name="next" value="{{ next }}">
+            <button class="btn btn--sm btn--primary" title="از شرکت دیگر حذف و در این لیست ثبت شود">{% icon 'swap' 16 %} انتقال به {{ c.submission.company }}</button>
+          </form>
+          <form method="post" action="{% url 'insurance:conflict_resolve' c.pk %}" data-confirm="این سطر از لیست {{ c.submission.ref }} کنار گذاشته شود؟">{% csrf_token %}
+            <input type="hidden" name="action" value="reject"><input type="hidden" name="next" value="{{ next }}">
+            <button class="btn btn--sm" title="در شرکت دیگر بماند و از این لیست حذف شود">{% icon 'close' 16 %} بماند در {{ c.other_company }}</button>
+          </form>
+        </div>
+        {% endif %}
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% else %}{% include "insurance/partials/empty.html" with title="تداخلی وجود ندارد" icon_name="tick" %}{% endif %}

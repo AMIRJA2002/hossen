@@ -1,0 +1,15 @@
+{% load insurance_tags %}{% if events %}
+<ul class="timeline">
+  {% for e in events %}
+  <li class="tl--{{ e.action }}">
+    <div class="timeline__text">{{ e.description }}</div>
+    <div class="timeline__meta">
+      <span class="tag">{{ e.get_action_display }}</span>
+      <span class="num">{{ e.created_at|jdate }}</span>
+      <span>· {{ e.actor.get_username|default:"سیستم" }}</span>
+      {% if show_sub and e.submission %}<a href="{% url 'insurance:submission_detail' e.submission_id %}">{{ e.submission.ref }}</a>{% endif %}
+    </div>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}{% include "insurance/partials/empty.html" with title="رویدادی ثبت نشده" icon_name="clock" %}{% endif %}

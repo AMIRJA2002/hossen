@@ -1,0 +1,16 @@
+{% load insurance_tags %}{% if msgs %}
+<div class="bubble-list">
+  {% for m in msgs %}
+  <div class="bubble">
+    <div class="bubble__to">{% icon 'send' 14 %} {{ m.recipient_title }} <span class="mono faint">{{ m.recipient_id }}</span>{% if m.recipient_phone %}<span class="mono faint">· {{ m.recipient_phone }}</span>{% endif %}</div>
+    <div class="bubble__text">{{ m.text }}</div>
+    {% if m.attachment_name %}<div class="bubble__file">{{ m.attachment_name }} {% icon 'excel' 16 %}</div>{% endif %}
+    <div class="bubble__meta">
+      {% badge m.status m.get_status_display %}
+      <span>{{ m.get_template_key_display }}</span>
+      <span class="num">{{ m.created_at|jdate }}</span>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% else %}{% include "insurance/partials/empty.html" with title="پیامی ارسال نشده" icon_name="message" %}{% endif %}

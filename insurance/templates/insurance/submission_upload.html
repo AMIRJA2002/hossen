@@ -1,0 +1,66 @@
+{% extends "insurance/base.html" %}{% load insurance_tags %}
+{% block title %}بارگذاری لیست{% endblock %}
+{% block heading %}بارگذاری لیست{% endblock %}
+{% block crumbs %}فرایند بیمه / بارگذاری{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>بارگذاری لیست جدید<small>اکسل کارکنان به همراه نامه پیوست (PDF) — هر دو الزامی است</small></h1>
+  <a class="btn btn--ghost" href="{% url 'insurance:sample_template' %}">{% icon 'download' 18 %} دریافت اکسل نمونه</a>
+</div>
+
+<div class="grid grid--main">
+  <form class="card" method="post" enctype="multipart/form-data">{% csrf_token %}
+    <div class="card__head"><div class="card__title">{% icon 'upload' %} مشخصات لیست</div></div>
+    <div class="card__body">
+      {% if form.non_field_errors %}<div class="alert alert--error">{% icon 'close' %}{{ form.non_field_errors|join:" " }}</div>{% endif %}
+      <div class="form-grid">
+        {% include "insurance/partials/field.html" with field=form.company %}
+        {% include "insurance/partials/field.html" with field=form.kind %}
+
+        <div class="field">
+          <span class="field__label">فایل اکسل کارکنان <span class="req">*</span></span>
+          <label class="drop">
+            {{ form.excel_file }}
+            <span class="drop__icon">{% icon 'excel' 26 %}</span>
+            <span class="drop__title">فایل xlsx را بکشید یا کلیک کنید</span>
+            <span class="field__help">کد ملی، نام، نام خانوادگی، کد پرسنلی، شبا، …</span>
+            <span class="drop__name"></span>
+          </label>
+          {% for e in form.excel_file.errors %}<span class="field__error">{{ e }}</span>{% endfor %}
+        </div>
+        <div class="field">
+          <span class="field__label">نامه پیوست <span class="req">*</span></span>
+          <label class="drop">
+            {{ form.letter_file }}
+            <span class="drop__icon">{% icon 'pdf' 26 %}</span>
+            <span class="drop__title">فایل PDF نامه را انتخاب کنید</span>
+            <span class="field__help">بدون نامه، اکسل پذیرفته نمی‌شود</span>
+            <span class="drop__name"></span>
+          </label>
+          {% for e in form.letter_file.errors %}<span class="field__error">{{ e }}</span>{% endfor %}
+        </div>
+
+        {% include "insurance/partials/field.html" with field=form.letter_number %}
+        {% include "insurance/partials/field.html" with field=form.description cls="span-2" %}
+      </div>
+    </div>
+    <div class="card__foot">
+      <a class="btn" href="{% url 'insurance:submission_list' %}">انصراف</a>
+      <button class="btn btn--primary">{% icon 'tick' 18 %} بارگذاری و شروع بررسی</button>
+    </div>
+  </form>
+
+  <aside class="stack">
+    <section class="card">
+      <div class="card__head"><div class="card__title">{% icon 'info' %} بعد از بارگذاری چه می‌شود؟</div></div>
+      <ul class="timeline">
+        <li><div class="timeline__text">پیام «دریافت شد و در حال بررسی است» در ایتا برای شرکت ارسال می‌شود.</div></li>
+        <li class="tl--validated"><div class="timeline__text">تک‌تک سطرها بررسی می‌شوند: کد ملی (رقم کنترل)، شبا (IR + ۲۴ رقم)، کد پرسنلی، تکراری‌ها.</div></li>
+        <li class="tl--conflict_found"><div class="timeline__text">کد ملی‌هایی که در اختیار شرکت دیگری است به‌عنوان «تداخل» علامت می‌خورند.</div></li>
+        <li class="tl--message_sent"><div class="timeline__text">اگر خطا باشد، متن دقیق خطاها در ایتا برای شرکت ارسال می‌شود.</div></li>
+        <li class="tl--sent_to_insurer"><div class="timeline__text">لیست سالم آماده ارسال به شرکت بیمه است.</div></li>
+      </ul>
+    </section>
+  </aside>
+</div>
+{% endblock %}

@@ -1,0 +1,46 @@
+{% extends "insurance/base.html" %}{% load insurance_tags %}
+{% block title %}لیست‌ها{% endblock %}
+{% block heading %}لیست‌های بارگذاری شده{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>لیست‌ها<small>همه اکسل‌های بارگذاری شده و وضعیت هرکدام</small></h1>
+  <a class="btn btn--primary" href="{% url 'insurance:submission_upload' %}">{% icon 'add' 18 %} بارگذاری لیست</a>
+</div>
+<section class="card">
+  <form class="filters">
+    <input class="ds-input grow" name="q" value="{{ f.q }}" placeholder="شماره پیگیری، شماره نامه یا کد ملی">
+    <select class="ds-select" name="company"><option value="">همه شرکت‌ها</option>
+      {% for c in companies %}<option value="{{ c.pk }}" {% if f.company == c.pk|stringformat:"d" %}selected{% endif %}>{{ c }}</option>{% endfor %}</select>
+    <select class="ds-select" name="kind"><option value="">همه انواع</option>
+      {% for k, l in kinds %}<option value="{{ k }}" {% if f.kind == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+    <select class="ds-select" name="status"><option value="">همه وضعیت‌ها</option>
+      {% for k, l in statuses %}<option value="{{ k }}" {% if f.status == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+    <button class="btn btn--ghost">{% icon 'filter' 18 %} فیلتر</button>
+  </form>
+  {% if page.object_list %}
+  <div class="table-wrap"><table class="table">
+    <thead><tr><th>شماره</th><th>شرکت</th><th>نوع</th><th>کل</th><th>سالم</th><th>خطا</th><th>تداخل</th><th>وضعیت</th><th>بیمه</th><th>بارگذاری</th><th></th></tr></thead>
+    <tbody>
+    {% for s in page %}
+      <tr>
+        <td><a class="strong mono" href="{% url 'insurance:submission_detail' s.pk %}">{{ s.ref }}</a></td>
+        <td>{{ s.company }}</td>
+        <td>{{ s.get_kind_display }}</td>
+        <td class="num">{{ s.total_rows }}</td>
+        <td class="num" style="color:var(--acc-success)">{{ s.valid_rows }}</td>
+        <td class="num" style="color:var(--acc-danger)">{{ s.error_rows|default:"—" }}</td>
+        <td class="num" style="color:var(--acc-warning)">{{ s.conflict_rows|default:"—" }}</td>
+        <td>{% badge s.status s.get_status_display %}</td>
+        <td>{{ s.insurer|default:"—" }}</td>
+        <td class="num muted">{{ s.created_at|jdate }}</td>
+        <td><a class="btn btn--sm" href="{% url 'insurance:submission_detail' s.pk %}">جزئیات</a></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% include "insurance/partials/pagination.html" %}
+  {% else %}
+    {% include "insurance/partials/empty.html" with title="لیستی پیدا نشد" icon_name="task" %}
+  {% endif %}
+</section>
+{% endblock %}

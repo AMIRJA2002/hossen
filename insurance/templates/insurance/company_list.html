@@ -1,0 +1,37 @@
+{% extends "insurance/base.html" %}{% load insurance_tags %}
+{% block title %}شرکت‌های پیمانکار{% endblock %}
+{% block heading %}شرکت‌های پیمانکار{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>شرکت‌های پیمانکار<small>شرکت‌های طرف قرارداد سازمان و گیرندگان ایتای هرکدام</small></h1>
+  <a class="btn btn--primary" href="{% url 'insurance:company_create' %}">{% icon 'add' 18 %} شرکت جدید</a>
+</div>
+<section class="card">
+  <form class="filters"><input class="ds-input grow" name="q" value="{{ q }}" placeholder="نام، کد یا شناسه ملی شرکت"><button class="btn btn--ghost">{% icon 'search' 18 %} جستجو</button></form>
+  {% if page.object_list %}
+  <div class="table-wrap"><table class="table">
+    <thead><tr><th>شرکت</th><th>کد</th><th>شناسه ملی</th><th>کارکنان فعال</th><th>لیست‌ها</th><th>گیرنده ایتا</th><th>وضعیت</th><th></th></tr></thead>
+    <tbody>
+    {% for c in page %}
+      <tr>
+        <td><a class="strong" href="{% url 'insurance:company_detail' c.pk %}">{{ c.name }}</a></td>
+        <td class="mono">{{ c.code }}</td>
+        <td class="mono">{{ c.national_id|default:"—" }}</td>
+        <td class="num">{{ c.active_emp }}</td>
+        <td class="num">{{ c.sub_count }}</td>
+        <td>{% if c.contact_count %}<span class="tag">{{ c.contact_count }} گیرنده</span>{% else %}<span class="badge badge--warning">ثبت نشده</span>{% endif %}</td>
+        <td>{% if c.is_active %}{% badge 'active' 'فعال' %}{% else %}{% badge 'removed' 'غیرفعال' %}{% endif %}</td>
+        <td><div class="actions">
+          <a class="btn btn--sm" href="{% url 'insurance:submission_upload' %}?company={{ c.pk }}">{% icon 'upload' 16 %} لیست</a>
+          <a class="btn btn--sm btn--icon" href="{% url 'insurance:company_edit' c.pk %}" title="ویرایش">{% icon 'edit' 16 %}</a>
+        </div></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% include "insurance/partials/pagination.html" %}
+  {% else %}
+    {% include "insurance/partials/empty.html" with title="شرکتی ثبت نشده" text="شرکت‌های طرف قرارداد را اضافه کنید." icon_name="building" %}
+  {% endif %}
+</section>
+{% endblock %}

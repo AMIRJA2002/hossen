@@ -1,0 +1,24 @@
+{% extends "insurance/base.html" %}{% load insurance_tags %}
+{% block title %}قالب پیام‌ها{% endblock %}
+{% block heading %}قالب پیام‌های ایتا{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>قالب پیام‌ها<small>متن پیام‌هایی که در هر مرحله در ایتا ارسال می‌شود</small></h1>
+</div>
+{% if not eitaa_enabled %}
+<div class="alert alert--warning">{% icon 'info' %}<span>توکن ایتایار (<code>EITAA_TOKEN</code>) در فایل <code>.env</code> تنظیم نشده است؛ پیام‌ها ارسال نمی‌شوند و فقط با وضعیت «شبیه‌سازی» در گزارش ثبت می‌شوند.</span></div>
+{% endif %}
+<div class="grid grid--2">
+  {% for tpl, form in forms %}
+  <form class="card" method="post">{% csrf_token %}<input type="hidden" name="key" value="{{ tpl.key }}">
+    <div class="card__head"><div class="card__title">{% icon 'message' %} {{ tpl.get_key_display }}</div><span class="muted num" style="font-size:12px">{{ tpl.updated_at|jdate }}</span></div>
+    <div class="card__body">
+      <div style="margin-bottom:8px">{% for k, label in placeholders.items %}<span class="placeholder-chip" data-insert="{{ k }}" data-target="{{ form.body.auto_id }}" title="{{ label }}"><code>{{ "{" }}{{ k }}{{ "}" }}</code> {{ label }}</span>{% endfor %}</div>
+      {{ form.body }}
+      {% for e in form.body.errors %}<span class="field__error">{{ e }}</span>{% endfor %}
+    </div>
+    <div class="card__foot"><button class="btn btn--primary btn--sm">{% icon 'tick' 16 %} ذخیره</button></div>
+  </form>
+  {% endfor %}
+</div>
+{% endblock %}

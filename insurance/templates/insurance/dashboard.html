@@ -1,0 +1,104 @@
+{% extends "insurance/base.html" %}{% load insurance_tags humanize %}
+{% block title %}داشبورد{% endblock %}
+{% block heading %}داشبورد{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>سلام {{ user.first_name|default:user.get_username }} 👋<small>وضعیت کلی لیست‌های بیمه شرکت‌های پیمانکار</small></h1>
+  <div class="page-head__actions">
+    <a class="btn btn--ghost" href="{% url 'insurance:sample_template' %}">{% icon 'download' 18 %} اکسل نمونه</a>
+    <a class="btn btn--primary" href="{% url 'insurance:submission_upload' %}">{% icon 'upload' 18 %} بارگذاری لیست جدید</a>
+  </div>
+</div>
+
+<div class="grid grid--stats" style="margin-bottom:20px">
+  <a class="card stat" href="{% url 'insurance:employee_list' %}?status=active">
+    <div class="stat__head">کارکنان بیمه‌شده <span class="stat__icon stat__icon--primary">{% icon 'users' 22 %}</span></div>
+    <div class="stat__value">{{ stats.employees|intcomma }}</div>
+    <div class="stat__foot">{% icon 'building' 15 %} از {{ stats.companies }} شرکت فعال</div>
+  </a>
+  <a class="card stat" href="{% url 'insurance:submission_list' %}?status=valid">
+    <div class="stat__head">در انتظار ارسال <span class="stat__icon stat__icon--info">{% icon 'send' 22 %}</span></div>
+    <div class="stat__value">{{ stats.pending }}</div>
+    <div class="stat__foot">{% icon 'task' 15 %} از {{ stats.total }} لیست بارگذاری شده</div>
+  </a>
+  <a class="card stat" href="{% url 'insurance:conflict_list' %}">
+    <div class="stat__head">تداخل‌های باز <span class="stat__icon stat__icon--warning">{% icon 'warning' 22 %}</span></div>
+    <div class="stat__value">{{ stats.conflicts }}</div>
+    <div class="stat__foot">{% icon 'info' 15 %} کد ملی‌هایی که بین دو شرکت مشترک است</div>
+  </a>
+  <a class="card stat" href="{% url 'insurance:submission_list' %}?status=sent">
+    <div class="stat__head">ارسال شده به بیمه <span class="stat__icon stat__icon--success">{% icon 'tick' 22 %}</span></div>
+    <div class="stat__value">{{ stats.sent }}</div>
+    <div class="stat__foot">{% icon 'close' 15 %} {{ stats.invalid }} لیست رد شده · {{ stats.messages }} پیام ایتا</div>
+  </a>
+</div>
+
+<div class="grid grid--main">
+  <div class="stack">
+    <section class="card">
+      <div class="card__head">
+        <div class="card__title">{% icon 'task' %} آخرین لیست‌ها</div>
+        <a class="btn btn--sm" href="{% url 'insurance:submission_list' %}">همه لیست‌ها</a>
+      </div>
+      {% if recent %}
+      <div class="table-wrap"><table class="table">
+        <thead><tr><th>شماره</th><th>شرکت</th><th>نوع</th><th>سطرها</th><th>وضعیت</th><th>زمان</th></tr></thead>
+        <tbody>
+        {% for s in recent %}
+          <tr>
+            <td><a class="strong mono" href="{% url 'insurance:submission_detail' s.pk %}">{{ s.ref }}</a></td>
+            <td>{{ s.company }}</td>
+            <td>{{ s.get_kind_display }}</td>
+            <td class="num">{{ s.total_rows }}</td>
+            <td>{% badge s.status s.get_status_display %}</td>
+            <td class="num muted">{{ s.created_at|jdate }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table></div>
+      {% else %}
+        {% include "insurance/partials/empty.html" with title="هنوز لیستی بارگذاری نشده" text="اولین اکسل و نامه پیوست را بارگذاری کنید." icon_name="upload" %}
+      {% endif %}
+    </section>
+
+    <section class="card">
+      <div class="card__head"><div class="card__title">{% icon 'clock' %} آخرین رویدادها</div>
+        <a class="btn btn--sm" href="{% url 'insurance:report' %}">گزارش کامل</a></div>
+      {% include "insurance/partials/timeline.html" with events=events show_sub=True %}
+    </section>
+  </div>
+
+  <div class="stack">
+    <section class="card">
+      <div class="card__head"><div class="card__title">{% icon 'send' %} آماده ارسال به بیمه</div></div>
+      {% if ready %}
+        <ul class="list-plain">
+        {% for s in ready %}
+          <li>
+            <span class="li-icon">{% icon 'excel' %}</span>
+            <span class="li-main"><span class="li-title">{{ s.company }}</span><br><span class="li-sub">{{ s.ref }} · {{ s.get_kind_display }} · {{ s.valid_rows }} نفر</span></span>
+            <a class="btn btn--sm btn--primary" href="{% url 'insurance:submission_detail' s.pk %}">ارسال</a>
+          </li>
+        {% endfor %}
+        </ul>
+      {% else %}
+        {% include "insurance/partials/empty.html" with title="لیستی در صف ارسال نیست" icon_name="tick" %}
+      {% endif %}
+    </section>
+
+    <section class="card">
+      <div class="card__head"><div class="card__title">{% icon 'chart' %} لیست‌ها بر اساس نوع</div></div>
+      <div class="card__body stack" style="gap:14px">
+        {% for k in by_kind %}
+          <div>
+            <div style="display:flex;justify-content:space-between;font-size:13px"><span class="strong">{% for key, label in kinds.items %}{% if key == k.kind %}{{ label }}{% endif %}{% endfor %}</span><span class="num muted">{{ k.n }}</span></div>
+            <div class="bar"><span style="width:{% widthratio k.n stats.total 100 %}%"></span></div>
+          </div>
+        {% empty %}
+          <span class="muted">داده‌ای وجود ندارد.</span>
+        {% endfor %}
+      </div>
+    </section>
+  </div>
+</div>
+{% endblock %}

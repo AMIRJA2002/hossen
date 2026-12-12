@@ -1,0 +1,10 @@
+{% load insurance_tags %}{% if page.paginator.num_pages > 1 %}
+<nav class="pagination" aria-label="صفحه‌بندی">
+  {% if page.has_previous %}<a href="{% qs page=page.previous_page_number %}">قبلی</a>{% endif %}
+  {% for n in page.paginator.page_range %}
+    {% if n == page.number %}<span class="is-current">{{ n }}</span>
+    {% elif n > page.number|add:-3 and n < page.number|add:3 or n == 1 or n == page.paginator.num_pages %}<a href="{% qs page=n %}">{{ n }}</a>{% endif %}
+  {% endfor %}
+  {% if page.has_next %}<a href="{% qs page=page.next_page_number %}">بعدی</a>{% endif %}
+</nav>
+{% endif %}

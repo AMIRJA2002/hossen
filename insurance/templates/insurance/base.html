@@ -1,0 +1,87 @@
+{% load static insurance_tags %}<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}پنل{% endblock %} · سامانه بیمه کارکنان فضای سبز</title>
+  <link rel="preload" href="{% static 'insurance/fonts/dana-fanum-regular.woff2' %}" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="{% static 'insurance/css/panel.css' %}">
+</head>
+<body>
+<div class="shell">
+  <aside class="sider" aria-label="منوی اصلی">
+    <a class="brand" href="{% url 'insurance:dashboard' %}">
+      <span class="brand__logo">{% icon 'shield' 24 %}</span>
+      <span>
+        <span class="brand__name">بیمه کارکنان</span><br>
+        <span class="brand__sub">سازمان فضای سبز</span>
+      </span>
+    </a>
+
+    <nav>
+      <a class="nav__item {% nav_active 'dashboard' %}" href="{% url 'insurance:dashboard' %}">{% icon 'dashboard' %} داشبورد</a>
+
+      <div class="nav__label">فرایند بیمه</div>
+      <a class="nav__item {% nav_active 'submission_upload' %}" href="{% url 'insurance:submission_upload' %}">{% icon 'upload' %} بارگذاری لیست</a>
+      <a class="nav__item {% nav_active 'submission_list' 'submission_detail' %}" href="{% url 'insurance:submission_list' %}">{% icon 'task' %} لیست‌ها
+        {% if nav_ready %}<span class="nav__count nav__count--primary" title="آماده ارسال">{{ nav_ready }}</span>{% endif %}</a>
+      <a class="nav__item {% nav_active 'conflict' %}" href="{% url 'insurance:conflict_list' %}">{% icon 'warning' %} تداخل‌ها
+        {% if nav_open_conflicts %}<span class="nav__count">{{ nav_open_conflicts }}</span>{% endif %}</a>
+      <a class="nav__item {% nav_active 'employee' %}" href="{% url 'insurance:employee_list' %}">{% icon 'users' %} کارکنان</a>
+
+      <div class="nav__label">طرف‌ها</div>
+      <a class="nav__item {% nav_active 'company' %}" href="{% url 'insurance:company_list' %}">{% icon 'building' %} شرکت‌های پیمانکار</a>
+      <a class="nav__item {% nav_active 'insurer' %}" href="{% url 'insurance:insurer_list' %}">{% icon 'shield' %} شرکت‌های بیمه</a>
+
+      <div class="nav__label">پیام و گزارش</div>
+      <a class="nav__item {% nav_active 'message' %}" href="{% url 'insurance:message_list' %}">{% icon 'message' %} پیام‌های ایتا</a>
+      <a class="nav__item {% nav_active 'report' %}" href="{% url 'insurance:report' %}">{% icon 'chart' %} گزارش رویدادها</a>
+      <a class="nav__item {% nav_active 'template' %}" href="{% url 'insurance:template_list' %}">{% icon 'note' %} قالب پیام‌ها</a>
+    </nav>
+
+    <div class="sider__foot">
+      <div class="user-chip">
+        <span class="avatar">{{ user.get_username|first|upper }}</span>
+        <span>
+          <span class="user-chip__name">{{ user.get_full_name|default:user.get_username }}</span><br>
+          <span class="user-chip__role">{% if user.is_superuser %}مدیر سیستم{% else %}کارشناس{% endif %}</span>
+        </span>
+        <form method="post" action="{% url 'insurance:logout' %}">{% csrf_token %}
+          <button class="btn btn--icon btn--sm btn--ghost" title="خروج">{% icon 'logout' 18 %}</button>
+        </form>
+      </div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <button class="btn btn--icon btn--ghost topbar__menu" data-toggle-nav aria-label="منو">{% icon 'menu' %}</button>
+      <div>
+        <div class="topbar__title">{% block heading %}{% endblock %}</div>
+        <div class="topbar__crumbs">{% block crumbs %}سامانه بیمه کارکنان فضای سبز{% endblock %}</div>
+      </div>
+      <span class="topbar__spacer"></span>
+      <form class="search" action="{% url 'insurance:employee_list' %}">
+        {% icon 'search' 18 %}<input name="q" placeholder="جستجوی کد ملی یا نام کارمند…" aria-label="جستجو">
+      </form>
+      {% if eitaa_live %}
+        <span class="status-pill status-pill--live" title="پیام‌ها واقعاً به ایتا ارسال می‌شوند"><span class="dot"></span>ایتا متصل</span>
+      {% else %}
+        <span class="status-pill status-pill--sim" title="EITAA_TOKEN تنظیم نشده؛ پیام‌ها فقط ثبت می‌شوند"><span class="dot"></span>ایتا: شبیه‌سازی</span>
+      {% endif %}
+    </header>
+
+    {% for message in messages %}
+      <div class="alert alert--{{ message.tags }}" role="status">
+        {% if message.level_tag == 'success' %}{% icon 'tick' %}{% elif message.level_tag == 'error' %}{% icon 'close' %}{% else %}{% icon 'info' %}{% endif %}
+        <span>{{ message }}</span>
+        <button class="alert__close" aria-label="بستن">{% icon 'close' 18 %}</button>
+      </div>
+    {% endfor %}
+
+    {% block content %}{% endblock %}
+  </main>
+</div>
+<script src="{% static 'insurance/js/panel.js' %}"></script>
+</body>
+</html>

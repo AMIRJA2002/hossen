@@ -1,0 +1,39 @@
+{% load static insurance_tags %}<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ورود · سامانه بیمه کارکنان</title>
+  <link rel="stylesheet" href="{% static 'insurance/css/panel.css' %}">
+</head>
+<body>
+<div class="auth">
+  <section class="auth__main">
+    <div class="auth__box">
+      <div class="brand" style="border:0;padding:0 0 28px">
+        <span class="brand__logo">{% icon 'shield' 24 %}</span>
+        <span><span class="brand__name">بیمه کارکنان</span><br><span class="brand__sub">سازمان فضای سبز</span></span>
+      </div>
+      <h1 style="font-size:24px;font-weight:750">ورود به پنل</h1>
+      <p class="muted" style="margin:6px 0 24px">نام کاربری و رمز عبور خود را وارد کنید.</p>
+      {% if form.errors %}<div class="alert alert--error">{% icon 'close' %} نام کاربری یا رمز عبور اشتباه است.</div>{% endif %}
+      <form method="post" class="stack" style="gap:16px">{% csrf_token %}
+        <div class="field"><label class="field__label" for="id_username">نام کاربری</label>
+          <input class="ds-input" id="id_username" name="username" autocomplete="username" required autofocus value="{{ form.username.value|default:'' }}"></div>
+        <div class="field"><label class="field__label" for="id_password">رمز عبور</label>
+          <input class="ds-input" id="id_password" type="password" name="password" autocomplete="current-password" required></div>
+        <input type="hidden" name="next" value="{{ next }}">
+        <button class="btn btn--primary" style="height:46px">ورود</button>
+      </form>
+    </div>
+  </section>
+  <aside class="auth__side">
+    <span class="brand__logo" style="background:rgba(255,255,255,.16)">{% icon 'shield' 24 %}</span>
+    <div>
+      <h2>مدیریت لیست‌های بیمه شرکت‌های پیمانکار</h2>
+      <p>بارگذاری اکسل، اعتبارسنجی خودکار، کنترل تداخل کد ملی بین شرکت‌ها، ارسال به بیمه و اطلاع‌رسانی در ایتا — همه با سابقه کامل.</p>
+    </div>
+    <p style="font-size:12px">ابزار داخلی · نسخه محلی</p>
+  </aside>
+</div>
+</body>
+</html>

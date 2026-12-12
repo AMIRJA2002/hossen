@@ -1,0 +1,47 @@
+{% extends "insurance/base.html" %}{% load insurance_tags %}
+{% block title %}گزارش رویدادها{% endblock %}
+{% block heading %}گزارش رویدادها{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>گزارش کامل رویدادها<small>هر اتفاقی که برای هر شرکت و هر لیست افتاده، با زمان دقیق و کاربر انجام‌دهنده</small></h1>
+  <a class="btn btn--ghost" href="{% qs export=1 page='' %}">{% icon 'download' 18 %} خروجی اکسل</a>
+</div>
+<section class="card" style="margin-bottom:20px">
+  <form class="filters">
+    <input class="ds-input grow" name="q" value="{{ f.q }}" placeholder="جستجو در شرح رویداد">
+    <select class="ds-select" name="company"><option value="">همه شرکت‌ها</option>
+      {% for c in companies %}<option value="{{ c.pk }}" {% if f.company == c.pk|stringformat:"d" %}selected{% endif %}>{{ c }}</option>{% endfor %}</select>
+    <select class="ds-select" name="insurer"><option value="">همه بیمه‌ها</option>
+      {% for c in insurers %}<option value="{{ c.pk }}" {% if f.insurer == c.pk|stringformat:"d" %}selected{% endif %}>{{ c }}</option>{% endfor %}</select>
+    <select class="ds-select" name="action"><option value="">همه رویدادها</option>
+      {% for k, l in actions %}<option value="{{ k }}" {% if f.action == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+    <input class="ds-input" name="from" value="{{ f.from }}" placeholder="از ۱۴۰۵/۰۱/۰۱" style="width:130px">
+    <input class="ds-input" name="to" value="{{ f.to }}" placeholder="تا ۱۴۰۵/۱۲/۲۹" style="width:130px">
+    <button class="btn btn--ghost">{% icon 'filter' 18 %} اعمال</button>
+  </form>
+  {% if summary %}
+  <div class="table-wrap"><table class="table">
+    <thead><tr><th>شرکت</th><th>کل لیست‌ها</th><th>ارسال به بیمه</th><th>رد شده</th><th>دارای تداخل</th><th style="width:30%">نسبت ارسال</th></tr></thead>
+    <tbody>{% for s in summary %}
+      <tr><td class="strong">{{ s.company__name }}</td><td class="num">{{ s.total }}</td><td class="num">{{ s.sent }}</td><td class="num">{{ s.invalid }}</td><td class="num">{{ s.conflict }}</td>
+        <td><div class="bar"><span style="width:{% widthratio s.sent s.total 100 %}%"></span></div></td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+  {% endif %}
+</section>
+<section class="card">
+  <div class="card__head"><div class="card__title">{% icon 'clock' %} رویدادها</div><span class="muted num">{{ page.paginator.count }} مورد</span></div>
+  {% if page.object_list %}
+  <div class="table-wrap"><table class="table">
+    <thead><tr><th>زمان</th><th>رویداد</th><th>شرکت</th><th>بیمه</th><th>لیست</th><th>کاربر</th><th>شرح</th></tr></thead>
+    <tbody>{% for e in page %}
+      <tr><td class="num muted" style="white-space:nowrap">{{ e.created_at|jdate }}</td><td><span class="tag">{{ e.get_action_display }}</span></td>
+        <td>{{ e.company|default:"—" }}</td><td>{{ e.insurer|default:"—" }}</td>
+        <td>{% if e.submission %}<a class="mono" href="{% url 'insurance:submission_detail' e.submission_id %}">{{ e.submission.ref }}</a>{% else %}—{% endif %}</td>
+        <td>{{ e.actor.get_username|default:"سیستم" }}</td><td style="max-width:420px">{{ e.description }}</td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+  {% include "insurance/partials/pagination.html" %}
+  {% else %}{% include "insurance/partials/empty.html" with title="رویدادی پیدا نشد" icon_name="clock" %}{% endif %}
+</section>
+{% endblock %}

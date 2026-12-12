@@ -1,0 +1,59 @@
+{% extends "insurance/base.html" %}{% load insurance_tags %}
+{% block title %}{{ company }}{% endblock %}
+{% block heading %}{{ company }}{% endblock %}
+{% block crumbs %}<a href="{% url 'insurance:company_list' %}">شرکت‌های پیمانکار</a> / {{ company }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>{{ company.name }} {% if not company.is_active %}{% badge 'removed' 'غیرفعال' %}{% endif %}<small>کد {{ company.code }}{% if company.contract_number %} · قرارداد {{ company.contract_number }}{% endif %}</small></h1>
+  <div class="page-head__actions">
+    <a class="btn" href="{% url 'insurance:company_edit' company.pk %}">{% icon 'edit' 18 %} ویرایش</a>
+    <a class="btn btn--primary" href="{% url 'insurance:submission_upload' %}?company={{ company.pk }}">{% icon 'upload' 18 %} بارگذاری لیست</a>
+  </div>
+</div>
+<div class="grid grid--main">
+  <div class="stack">
+    <section class="card">
+      <div class="card__head"><div class="card__title">{% icon 'task' %} لیست‌های این شرکت</div>
+        <a class="btn btn--sm" href="{% url 'insurance:submission_list' %}?company={{ company.pk }}">همه</a></div>
+      {% if submissions %}
+      <div class="table-wrap"><table class="table">
+        <thead><tr><th>شماره</th><th>نوع</th><th>سطرها</th><th>وضعیت</th><th>زمان</th></tr></thead>
+        <tbody>{% for s in submissions %}
+          <tr><td><a class="mono strong" href="{% url 'insurance:submission_detail' s.pk %}">{{ s.ref }}</a></td><td>{{ s.get_kind_display }}</td>
+            <td class="num">{{ s.total_rows }}</td><td>{% badge s.status s.get_status_display %}</td><td class="num muted">{{ s.created_at|jdate }}</td></tr>
+        {% endfor %}</tbody>
+      </table></div>
+      {% else %}{% include "insurance/partials/empty.html" with title="لیستی بارگذاری نشده" icon_name="upload" %}{% endif %}
+    </section>
+    <section class="card">
+      <div class="card__head"><div class="card__title">{% icon 'message' %} آخرین پیام‌های ایتا</div>
+        <a class="btn btn--sm" href="{% url 'insurance:message_list' %}?company={{ company.pk }}">همه</a></div>
+      {% include "insurance/partials/bubbles.html" with msgs=messages_list %}
+    </section>
+  </div>
+  <div class="stack">
+    <section class="card">
+      <div class="card__head"><div class="card__title">{% icon 'info' %} مشخصات</div></div>
+      <div class="card__body"><dl class="kv">
+        <dt>شناسه ملی</dt><dd class="mono">{{ company.national_id|default:"—" }}</dd>
+        <dt>مدیر / رابط</dt><dd>{{ company.manager_name|default:"—" }}</dd>
+        <dt>کارکنان فعال</dt><dd><a href="{% url 'insurance:employee_list' %}?company={{ company.pk }}&status=active">{{ employee_count }} نفر</a></dd>
+        <dt>آدرس</dt><dd>{{ company.address|default:"—" }}</dd>
+        <dt>توضیحات</dt><dd>{{ company.notes|default:"—"|linebreaksbr }}</dd>
+      </dl></div>
+    </section>
+    <section class="card">
+      <div class="card__head"><div class="card__title">{% icon 'call' %} گیرندگان ایتا</div></div>
+      {% if contacts %}<ul class="list-plain">{% for ct in contacts %}
+        <li><span class="li-icon">{% icon 'user' 18 %}</span><span class="li-main"><span class="li-title">{{ ct.title }}</span><br><span class="li-sub mono">{{ ct.eitaa_id }}{% if ct.phone %} · {{ ct.phone }}{% endif %}</span></span>
+          {% if ct.is_active %}{% badge 'active' 'فعال' %}{% else %}{% badge 'removed' 'غیرفعال' %}{% endif %}</li>
+      {% endfor %}</ul>
+      {% else %}<div class="card__body"><div class="alert alert--warning" style="margin:0">{% icon 'warning' %} گیرنده‌ای ثبت نشده؛ پیام‌های این شرکت ارسال نمی‌شود.</div></div>{% endif %}
+    </section>
+    <section class="card">
+      <div class="card__head"><div class="card__title">{% icon 'clock' %} رویدادها</div></div>
+      {% include "insurance/partials/timeline.html" with events=events show_sub=True %}
+    </section>
+  </div>
+</div>
+{% endblock %}

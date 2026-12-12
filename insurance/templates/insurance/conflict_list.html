@@ -1,0 +1,16 @@
+{% extends "insurance/base.html" %}{% load insurance_tags %}
+{% block title %}تداخل‌ها{% endblock %}
+{% block heading %}تداخل‌ها{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>تداخل کد ملی بین شرکت‌ها<small>یک کد ملی هم‌زمان فقط از طرف یک شرکت قابل ثبت، ویرایش یا حذف است</small></h1>
+</div>
+<section class="card">
+  <div class="filters">
+    <a class="btn btn--sm {% if not status %}btn--primary{% endif %}" href="?status=">همه</a>
+    {% for k, l in statuses %}<a class="btn btn--sm {% if status == k %}btn--primary{% endif %}" href="?status={{ k }}">{{ l }}</a>{% endfor %}
+  </div>
+  {% include "insurance/partials/conflict_table.html" with items=page.object_list show_sub=True next=request.get_full_path %}
+  {% include "insurance/partials/pagination.html" %}
+</section>
+{% endblock %}

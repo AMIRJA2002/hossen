@@ -1,0 +1,5 @@
+{% load insurance_tags %}<div class="empty">
+  <div class="empty__icon">{% icon icon_name|default:'doc' 26 %}</div>
+  <div class="empty__title">{{ title|default:"موردی پیدا نشد" }}</div>
+  {% if text %}<div>{{ text }}</div>{% endif %}
+</div>

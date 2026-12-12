@@ -1,0 +1,57 @@
+{% extends "insurance/base.html" %}{% load insurance_tags %}
+{% block title %}{% if object %}ویرایش {{ object }}{% else %}{% if owner_kind == 'company' %}شرکت جدید{% else %}شرکت بیمه جدید{% endif %}{% endif %}{% endblock %}
+{% block heading %}{% if owner_kind == 'company' %}شرکت پیمانکار{% else %}شرکت بیمه{% endif %}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>{% if object %}ویرایش «{{ object }}»{% elif owner_kind == 'company' %}ثبت شرکت پیمانکار{% else %}ثبت شرکت بیمه{% endif %}
+    <small>نام و کد باید یکتا باشد؛ گیرندگان ایتا را برای ارسال خودکار پیام‌ها ثبت کنید</small></h1>
+</div>
+<form method="post" class="stack">{% csrf_token %}
+  {% if form.non_field_errors %}<div class="alert alert--error">{% icon 'close' %}{{ form.non_field_errors|join:" " }}</div>{% endif %}
+  <section class="card">
+    <div class="card__head"><div class="card__title">{% icon 'building' %} مشخصات</div></div>
+    <div class="card__body form-grid">
+      {% for field in form %}
+        {% if field.name == 'address' or field.name == 'notes' %}
+          {% include "insurance/partials/field.html" with field=field cls="span-2" %}
+        {% else %}
+          {% include "insurance/partials/field.html" with field=field %}
+        {% endif %}
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card__head"><div class="card__title">{% icon 'call' %} گیرندگان پیام ایتا</div>
+      <button type="button" class="btn btn--sm" data-formset-add="contacts">{% icon 'add' 16 %} افزودن گیرنده</button></div>
+    {{ formset.management_form }}
+    {% if formset.non_form_errors %}<div class="card__body"><div class="alert alert--error">{{ formset.non_form_errors|join:" " }}</div></div>{% endif %}
+    <div class="formset-row formset-head"><span>عنوان / نام شخص</span><span>شماره تماس</span><span>شناسه ایتا (chat_id)</span><span>فعال</span><span></span></div>
+    <div id="contacts-rows">
+      {% for f in formset %}
+        <div class="formset-row">
+          {{ f.id }}
+          <div>{{ f.title }}{% for e in f.title.errors %}<span class="field__error">{{ e }}</span>{% endfor %}</div>
+          <div>{{ f.phone }}{% for e in f.phone.errors %}<span class="field__error">{{ e }}</span>{% endfor %}</div>
+          <div>{{ f.eitaa_id }}{% for e in f.eitaa_id.errors %}<span class="field__error">{{ e }}</span>{% endfor %}{% for e in f.non_field_errors %}<span class="field__error">{{ e }}</span>{% endfor %}</div>
+          <div>{{ f.is_active }}</div>
+          <div>{% if f.instance.pk %}<label class="del-toggle">{{ f.DELETE }} حذف</label>{% endif %}</div>
+        </div>
+      {% endfor %}
+    </div>
+    <template id="contacts-empty">
+      <div class="formset-row">
+        {{ formset.empty_form.id }}
+        <div>{{ formset.empty_form.title }}</div><div>{{ formset.empty_form.phone }}</div>
+        <div>{{ formset.empty_form.eitaa_id }}</div><div>{{ formset.empty_form.is_active }}</div><div></div>
+      </div>
+    </template>
+    <div class="card__body" style="padding-top:0"><p class="field__help">شناسه ایتا همان chat_id کانال، گروه یا کاربری است که پیام‌ها برایش ارسال می‌شود (در پنل ایتایار قابل مشاهده است).</p></div>
+  </section>
+
+  <div style="display:flex;gap:10px;justify-content:flex-end">
+    <a class="btn" href="{% if owner_kind == 'company' %}{% url 'insurance:company_list' %}{% else %}{% url 'insurance:insurer_list' %}{% endif %}">انصراف</a>
+    <button class="btn btn--primary">{% icon 'tick' 18 %} ذخیره</button>
+  </div>
+</form>
+{% endblock %}

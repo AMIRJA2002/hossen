@@ -1,0 +1,43 @@
+{% extends "insurance/base.html" %}{% load insurance_tags %}
+{% block title %}{{ emp.full_name }}{% endblock %}
+{% block heading %}{{ emp.full_name }}{% endblock %}
+{% block crumbs %}<a href="{% url 'insurance:employee_list' %}">کارکنان</a> / {{ emp.national_code }}{% endblock %}
+{% block content %}
+<div class="page-head"><h1>{{ emp.full_name }} {% badge emp.status emp.get_status_display %}<small class="mono">{{ emp.national_code }}</small></h1></div>
+<div class="grid grid--main">
+  <div class="stack">
+    <section class="card">
+      <div class="card__head"><div class="card__title">{% icon 'task' %} سابقه حضور در لیست‌ها</div></div>
+      {% if rows %}
+      <div class="table-wrap"><table class="table">
+        <thead><tr><th>لیست</th><th>شرکت</th><th>نوع</th><th>وضعیت لیست</th><th>وضعیت سطر</th><th>زمان</th></tr></thead>
+        <tbody>{% for r in rows %}
+          <tr><td><a class="mono strong" href="{% url 'insurance:submission_detail' r.submission_id %}">{{ r.submission.ref }}</a></td>
+            <td>{{ r.submission.company }}</td><td>{{ r.submission.get_kind_display }}</td>
+            <td>{% badge r.submission.status r.submission.get_status_display %}</td><td>{% badge r.status r.get_status_display %}</td>
+            <td class="num muted">{{ r.submission.created_at|jdate }}</td></tr>
+        {% endfor %}</tbody>
+      </table></div>
+      {% else %}{% include "insurance/partials/empty.html" %}{% endif %}
+    </section>
+    <section class="card">
+      <div class="card__head"><div class="card__title">{% icon 'warning' %} تداخل‌ها</div></div>
+      {% include "insurance/partials/conflict_table.html" with items=conflicts show_sub=True next=request.get_full_path %}
+    </section>
+  </div>
+  <section class="card">
+    <div class="card__head"><div class="card__title">{% icon 'user' %} مشخصات</div></div>
+    <div class="card__body"><dl class="kv">
+      <dt>نام</dt><dd>{{ emp.first_name|default:"—" }}</dd>
+      <dt>نام خانوادگی</dt><dd>{{ emp.last_name|default:"—" }}</dd>
+      <dt>نام پدر</dt><dd>{{ emp.father_name|default:"—" }}</dd>
+      <dt>کد پرسنلی</dt><dd class="num">{{ emp.personnel_code|default:"—" }}</dd>
+      <dt>شماره شبا</dt><dd class="mono">{{ emp.iban|default:"—" }}</dd>
+      <dt>تاریخ تولد</dt><dd>{{ emp.birth_date|default:"—" }}</dd>
+      <dt>موبایل</dt><dd class="mono">{{ emp.mobile|default:"—" }}</dd>
+      <dt>شرکت فعلی</dt><dd>{% if emp.company %}<a href="{% url 'insurance:company_detail' emp.company_id %}">{{ emp.company }}</a>{% else %}—{% endif %}</dd>
+      <dt>آخرین تغییر</dt><dd class="num">{{ emp.updated_at|jdate }}</dd>
+    </dl></div>
+  </section>
+</div>
+{% endblock %}

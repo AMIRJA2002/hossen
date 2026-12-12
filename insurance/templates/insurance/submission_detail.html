@@ -1,0 +1,139 @@
+{% extends "insurance/base.html" %}{% load insurance_tags %}
+{% block title %}{{ sub.ref }}{% endblock %}
+{% block heading %}<span class="mono">{{ sub.ref }}</span> — {{ sub.company }}{% endblock %}
+{% block crumbs %}<a href="{% url 'insurance:submission_list' %}">لیست‌ها</a> / <span class="mono">{{ sub.ref }}</span>{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1><span class="mono" style="font-size:22px">{{ sub.ref }}</span> {% badge sub.status sub.get_status_display %}
+    <small>{{ sub.get_kind_display }} · <a href="{% url 'insurance:company_detail' sub.company_id %}">{{ sub.company }}</a> · بارگذاری در {{ sub.created_at|jdate }} توسط {{ sub.uploaded_by.get_username|default:"—" }}</small></h1>
+  <div class="page-head__actions">
+    <a class="btn" href="{% url 'insurance:submission_file' sub.pk 'excel' %}">{% icon 'excel' 18 %} اکسل اصلی</a>
+    <a class="btn" href="{% url 'insurance:submission_file' sub.pk 'letter' %}" target="_blank">{% icon 'pdf' 18 %} نامه پیوست</a>
+    {% if sub.sent_file %}<a class="btn" href="{% url 'insurance:submission_file' sub.pk 'sent' %}">{% icon 'download' 18 %} فایل ارسالی به بیمه</a>{% endif %}
+    {% if sub.is_locking or sub.status == 'invalid' %}
+      <form method="post" action="{% url 'insurance:submission_action' sub.pk 'revalidate' %}">{% csrf_token %}<button class="btn btn--ghost">{% icon 'refresh' 18 %} بررسی مجدد</button></form>
+    {% endif %}
+    {% if sub.can_cancel %}
+      <form method="post" action="{% url 'insurance:submission_action' sub.pk 'cancel' %}" data-confirm="این لیست لغو شود؟ کدهای ملی آن آزاد می‌شوند.">{% csrf_token %}<button class="btn btn--danger">{% icon 'trash' 18 %} لغو</button></form>
+    {% endif %}
+  </div>
+</div>
+
+{# مراحل فرایند #}
+<section class="card" style="margin-bottom:20px">
+  <div class="steps">
+    <div class="step is-done"><span class="step__dot">{% icon 'upload' 16 %}</span> دریافت فایل و نامه</div>
+    <div class="step {% if sub.status == 'invalid' %}is-bad{% elif sub.status == 'received' %}is-current{% else %}is-done{% endif %}"><span class="step__dot">{% icon 'tick' 16 %}</span> اعتبارسنجی</div>
+    <div class="step {% if sub.status == 'conflict' %}is-warn{% elif sub.status in 'valid sent' %}is-done{% endif %}"><span class="step__dot">{% icon 'swap' 16 %}</span> کنترل تداخل</div>
+    <div class="step {% if sub.status == 'valid' %}is-current{% elif sub.status == 'sent' %}is-done{% endif %}"><span class="step__dot">{% icon 'send' 16 %}</span> ارسال به بیمه</div>
+  </div>
+  <div class="metrics" style="border-top:1px solid var(--ds-border-soft)">
+    <div class="metric"><div class="metric__label">کل سطرها</div><div class="metric__value">{{ sub.total_rows }}</div></div>
+    <div class="metric"><div class="metric__label">سالم</div><div class="metric__value" style="color:var(--acc-success)">{{ sub.valid_rows }}</div></div>
+    <div class="metric"><div class="metric__label">خطادار</div><div class="metric__value" style="color:var(--acc-danger)">{{ sub.error_rows }}</div></div>
+    <div class="metric"><div class="metric__label">تداخل</div><div class="metric__value" style="color:var(--acc-warning)">{{ sub.conflict_rows }}</div></div>
+    <div class="metric"><div class="metric__label">کنار گذاشته</div><div class="metric__value muted">{{ sub.excluded_rows }}</div></div>
+  </div>
+</section>
+
+{% if sub.parse_error %}
+  <div class="alert alert--error">{% icon 'close' %}<span><strong>فایل قابل پردازش نبود:</strong> {{ sub.parse_error }}</span></div>
+{% endif %}
+
+{% if sub.status == 'invalid' and not sub.parse_error %}
+  <section class="card" style="margin-bottom:20px">
+    <div class="card__head"><div class="card__title">{% icon 'warning' %} متن خطاهای ارسال شده برای شرکت</div>
+      <form method="post" action="{% url 'insurance:submission_action' sub.pk 'notify_errors' %}" data-confirm="پیام خطا دوباره برای گیرندگان شرکت ارسال شود؟">{% csrf_token %}<button class="btn btn--sm">{% icon 'send' 16 %} ارسال مجدد در ایتا</button></form></div>
+    <div class="card__body"><pre class="error-box">{{ error_text }}</pre>
+      <p class="muted" style="margin:12px 0 0">شرکت باید فایل اصلاح‌شده را دوباره ارسال کند؛ این لیست کدهای ملی را قفل نمی‌کند.</p></div>
+  </section>
+{% endif %}
+
+{% if sub.status == 'conflict' %}
+  <div class="alert alert--warning">{% icon 'warning' %}<span>
+    <strong>{{ sub.conflict_rows }} کد ملی</strong> در این لیست هم‌زمان در اختیار شرکت دیگری است. تا تکلیف هرکدام مشخص نشود (انتقال به این شرکت یا کنار گذاشتن از این لیست) ارسال به بیمه ممکن نیست.
+  </span></div>
+{% endif %}
+
+{% if sub.can_send %}
+<section class="card" style="margin-bottom:20px;border-color:#cfcff7">
+  <div class="card__head"><div class="card__title">{% icon 'send' %} ارسال به شرکت بیمه</div><span class="muted">{{ sub.valid_rows }} نفر در فایل خروجی قرار می‌گیرند</span></div>
+  <form method="post" action="{% url 'insurance:submission_action' sub.pk 'send' %}" data-confirm="لیست برای شرکت بیمه در ایتا ارسال و روی کارکنان اعمال شود؟">{% csrf_token %}
+    <div class="card__body form-grid">
+      {% include "insurance/partials/field.html" with field=send_form.insurer %}
+      {% include "insurance/partials/field.html" with field=send_form.extra_text %}
+    </div>
+    <div class="card__foot"><button class="btn btn--primary">{% icon 'send' 18 %} ارسال اکسل تاییدشده به بیمه</button></div>
+  </form>
+</section>
+{% endif %}
+
+<div data-tabs-scope>
+  <div class="tabs" data-tabs style="margin-bottom:14px">
+    <button class="tab is-active" data-target="rows">{% icon 'task' 16 %} سطرها <span class="tab__n">{{ sub.total_rows }}</span></button>
+    <button class="tab" data-target="conflicts">{% icon 'warning' 16 %} تداخل‌ها <span class="tab__n">{{ conflicts|length }}</span></button>
+    <button class="tab" data-target="messages">{% icon 'message' 16 %} پیام‌های ایتا <span class="tab__n">{{ messages_list|length }}</span></button>
+    <button class="tab" data-target="history">{% icon 'clock' 16 %} تاریخچه <span class="tab__n">{{ events|length }}</span></button>
+    <button class="tab" data-target="info">{% icon 'info' 16 %} مشخصات</button>
+  </div>
+
+  <section class="card tab-panel is-active" id="rows">
+    <div class="filters">
+      <a class="btn btn--sm {% if not row_filter %}btn--primary{% endif %}" href="?#rows">همه</a>
+      {% for k, l in row_statuses %}<a class="btn btn--sm {% if row_filter == k %}btn--primary{% endif %}" href="?rows={{ k }}#rows">{{ l }}</a>{% endfor %}
+    </div>
+    {% if rows.object_list %}
+    <div class="table-wrap"><table class="table">
+      <thead><tr><th>سطر</th><th>کد ملی</th><th>نام و نام خانوادگی</th><th>کد پرسنلی</th><th>شبا</th><th>موبایل</th><th>وضعیت</th><th>توضیحات</th></tr></thead>
+      <tbody>
+      {% for r in rows %}
+        <tr class="row-{{ r.status }}">
+          <td class="num muted">{{ r.row_number }}</td>
+          <td class="mono">{{ r.national_code|default:"—" }}</td>
+          <td class="strong">{{ r.full_name|default:"—" }}</td>
+          <td class="num">{{ r.personnel_code|default:"—" }}</td>
+          <td class="mono">{{ r.iban|default:"—" }}</td>
+          <td class="mono">{{ r.mobile|default:"—" }}</td>
+          <td>{% badge r.status r.get_status_display %}</td>
+          <td><div class="cell-notes">
+            {% for e in r.errors %}<span class="e">● {{ e }}</span>{% endfor %}
+            {% for w in r.warnings %}<span class="w">▲ {{ w }}</span>{% endfor %}
+            {% if r.employee and r.employee.company %}<span class="faint">فعلی: {{ r.employee.company }} ({{ r.employee.get_status_display }})</span>{% endif %}
+          </div></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% include "insurance/partials/pagination.html" with page=rows %}
+    {% else %}{% include "insurance/partials/empty.html" with title="سطری وجود ندارد" %}{% endif %}
+  </section>
+
+  <section class="card tab-panel" id="conflicts">
+    {% include "insurance/partials/conflict_table.html" with items=conflicts next=request.get_full_path %}
+  </section>
+
+  <section class="card tab-panel" id="messages">
+    {% include "insurance/partials/bubbles.html" with msgs=messages_list %}
+  </section>
+
+  <section class="card tab-panel" id="history">
+    {% include "insurance/partials/timeline.html" with events=events %}
+  </section>
+
+  <section class="card tab-panel" id="info">
+    <div class="card__body">
+      <dl class="kv">
+        <dt>شرکت</dt><dd>{{ sub.company }} <span class="mono faint">({{ sub.company.code }})</span></dd>
+        <dt>نوع لیست</dt><dd>{{ sub.get_kind_display }}</dd>
+        <dt>شماره نامه</dt><dd>{{ sub.letter_number|default:"—" }}</dd>
+        <dt>توضیحات</dt><dd>{{ sub.description|default:"—"|linebreaksbr }}</dd>
+        <dt>فایل اکسل</dt><dd class="mono">{{ sub.excel_file.name }}</dd>
+        <dt>نامه</dt><dd class="mono">{{ sub.letter_file.name }}</dd>
+        <dt>آخرین اعتبارسنجی</dt><dd class="num">{{ sub.validated_at|jdate }}</dd>
+        <dt>شرکت بیمه</dt><dd>{{ sub.insurer|default:"—" }}</dd>
+        <dt>زمان ارسال به بیمه</dt><dd class="num">{{ sub.sent_at|jdate }}</dd>
+      </dl>
+    </div>
+  </section>
+</div>
+{% endblock %}
