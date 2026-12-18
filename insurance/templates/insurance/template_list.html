@@ -1,13 +1,26 @@
 {% extends "insurance/base.html" %}{% load insurance_tags %}
-{% block title %}قالب پیام‌ها{% endblock %}
-{% block heading %}قالب پیام‌های ایتا{% endblock %}
+{% block title %}قالب پیام و اتصال ایتا{% endblock %}
+{% block heading %}قالب پیام و اتصال ایتا{% endblock %}
 {% block content %}
 <div class="page-head">
   <h1>قالب پیام‌ها<small>متن پیام‌هایی که در هر مرحله در ایتا ارسال می‌شود</small></h1>
 </div>
-{% if not eitaa_enabled %}
-<div class="alert alert--warning">{% icon 'info' %}<span>توکن ایتایار (<code>EITAA_TOKEN</code>) در فایل <code>.env</code> تنظیم نشده است؛ پیام‌ها ارسال نمی‌شوند و فقط با وضعیت «شبیه‌سازی» در گزارش ثبت می‌شوند.</span></div>
-{% endif %}
+<section class="card" style="margin-bottom:20px">
+  <div class="card__head"><div class="card__title">{% icon 'link' %} اتصال ایتا (ایتایار)</div>
+    {% if eitaa_enabled %}<span class="status-pill status-pill--live"><span class="dot"></span>توکن تنظیم شده</span>{% else %}<span class="status-pill status-pill--sim"><span class="dot"></span>شبیه‌سازی</span>{% endif %}</div>
+  <div class="card__body">
+    {% if eitaa_enabled %}
+      <p class="muted" style="margin-top:0">پیام‌ها از طریق <span class="mono ltr">{{ eitaa_base }}</span> ارسال می‌شوند. ربات باید در کانال/گروه هر گیرنده عضو (مدیر) باشد و شناسه ایتای گیرنده‌ها در صفحه شرکت‌ها ثبت شده باشد.</p>
+    {% else %}
+      <p class="muted" style="margin-top:0">توکن ایتایار (<code>EITAA_TOKEN</code>) در فایل <code>.env</code> تنظیم نشده است؛ پیام‌ها ارسال نمی‌شوند و فقط با وضعیت «شبیه‌سازی» در گزارش ثبت می‌شوند.</p>
+    {% endif %}
+    <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end">
+      <form method="post" action="{% url 'insurance:eitaa_check' %}">{% csrf_token %}<button class="btn" {% if not eitaa_enabled %}disabled{% endif %}>{% icon 'refresh' 18 %} بررسی اتصال (getMe)</button></form>
+      <form method="post" action="{% url 'insurance:eitaa_test' %}" style="display:flex;gap:8px;align-items:center" data-confirm="یک پیام آزمایشی واقعی برای این گیرنده در ایتا ارسال شود؟">{% csrf_token %}
+        {{ test_form.contact }}<button class="btn btn--primary">{% icon 'send' 18 %} ارسال پیام آزمایشی</button></form>
+    </div>
+  </div>
+</section>
 <div class="grid grid--2">
   {% for tpl, form in forms %}
   <form class="card" method="post">{% csrf_token %}<input type="hidden" name="key" value="{{ tpl.key }}">

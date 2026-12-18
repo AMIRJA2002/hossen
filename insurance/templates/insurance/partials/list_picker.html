@@ -1,0 +1,16 @@
+{% load insurance_tags %}<div class="picker" data-picker>
+  <label class="picker__search">{% icon 'search' 18 %}<input type="search" placeholder="جستجو بر اساس شماره لیست، شرکت یا ماه…" aria-label="جستجوی لیست"></label>
+  <div class="picker__list">
+    {% for s in items %}
+      <label class="picker__item" data-search="{{ s.ref }} {{ s.company }} {{ s.company.code }} {{ s.period }} {{ s.letter_number }}">
+        <input type="{{ type|default:'checkbox' }}" class="ds-check" name="{{ name }}" value="{{ s.pk }}" {% if s.pk|stringformat:"d" in selected %}checked{% endif %}>
+        <span class="grow"><span class="mono strong">{{ s.ref }}</span> · {{ s.company }} <span class="faint">· ماه {{ s.period|default:"—" }}</span></span>
+        <span class="num muted">{{ s.valid_rows }} نفر</span>
+        {% badge s.status s.get_status_display %}
+      </label>
+    {% empty %}
+      <div class="empty" style="padding:24px">{{ empty_text|default:"لیستی برای انتخاب نیست." }}</div>
+    {% endfor %}
+  </div>
+  {% if type != 'radio' %}<div class="picker__foot"><span data-picker-count>0</span> لیست انتخاب شده</div>{% endif %}
+</div>

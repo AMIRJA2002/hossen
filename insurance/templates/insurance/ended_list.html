@@ -1,0 +1,32 @@
+{% extends "insurance/base.html" %}{% load insurance_tags %}
+{% block title %}بیمه‌های پایان‌یافته{% endblock %}
+{% block heading %}لیست بیمه‌های پایان‌یافته{% endblock %}
+{% block crumbs %}بیمه‌شدگان / بیمه‌های پایان‌یافته{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>لیست بیمه‌های پایان‌یافته<small>افرادی که با اعمال اکسل کاهشی (یا انتقال به شرکت دیگر) دیگر بیمه نیستند</small></h1>
+  <a class="btn btn--ghost" href="{% qs export=1 page='' %}">{% icon 'download' 18 %} خروجی اکسل</a>
+</div>
+<section class="card">
+  <form class="filters">
+    <input class="ds-input grow" name="q" value="{{ f.q }}" placeholder="کد ملی یا نام">
+    <select class="ds-select" name="company"><option value="">همه شرکت‌ها</option>
+      {% for c in companies %}<option value="{{ c.pk }}" {% if f.company == c.pk|stringformat:"d" %}selected{% endif %}>{{ c }}</option>{% endfor %}</select>
+    <button class="btn btn--ghost">{% icon 'filter' 18 %} فیلتر</button>
+  </form>
+  {% if page.object_list %}
+  <div class="table-wrap"><table class="table">
+    <thead><tr><th>کد ملی</th><th></th><th>نام</th><th>اصلی/فرعی</th><th>شرکت</th><th>زمان پایان</th><th>دلیل</th><th>لیست کاهشی</th><th>جزئیات</th></tr></thead>
+    <tbody>{% for e in page %}
+      <tr><td><a class="mono strong" href="{% url 'insurance:employee_detail' e.pk %}">{{ e.national_code }}</a></td>
+        <td>{% include "insurance/partials/details_pop.html" with data=e.data %}</td>
+        <td class="strong">{{ e.full_name }}</td><td>{% code 'BSKind' e.bs_kind %}{% if e.bs_kind == '32' %} · {% code 'Nesbat' e.relation %}{% endif %}</td>
+        <td>{{ e.company|default:"—" }}</td><td class="num">{{ e.ended_at|jdate }}</td>
+        <td><span class="badge badge--muted">{{ e.end_reason|default:"—" }}</span></td>
+        <td>{% if e.end_submission %}<a class="mono" href="{% url 'insurance:submission_detail' e.end_submission_id %}">{{ e.end_submission.ref }}</a>{% else %}—{% endif %}</td>
+        <td><div class="cell-notes"><span class="faint">{{ e.end_note|default:"—" }}</span>{% if e.ended_by %}<span class="faint">ثبت توسط {{ e.ended_by.get_username }}</span>{% endif %}</div></td></tr>
+    {% endfor %}</tbody></table></div>
+  {% include "insurance/partials/pagination.html" %}
+  {% else %}{% include "insurance/partials/empty.html" with title="بیمه پایان‌یافته‌ای ثبت نشده" text="با اعمال یک اکسل کاهشی، افراد آن اینجا می‌آیند." icon_name="user_remove" %}{% endif %}
+</section>
+{% endblock %}

@@ -4,15 +4,20 @@
 {% block crumbs %}فرایند بیمه / بارگذاری{% endblock %}
 {% block content %}
 <div class="page-head">
-  <h1>بارگذاری لیست جدید<small>اکسل کارکنان به همراه نامه پیوست (PDF) — هر دو الزامی است</small></h1>
-  <a class="btn btn--ghost" href="{% url 'insurance:sample_template' %}">{% icon 'download' 18 %} دریافت اکسل نمونه</a>
+  <h1>بارگذاری لیست جدید<small>اکسل افزایشی یا کاهشی (دقیقاً روی فایل نمونه سایت) به همراه نامه پیوست PDF — هر دو الزامی است</small></h1>
+  <div class="page-head__actions">
+    <a class="btn btn--ghost" href="{% url 'insurance:sample_template' 'increase' %}">{% icon 'excel' 18 %} نمونه اکسل افزایشی</a>
+    <a class="btn btn--ghost" href="{% url 'insurance:sample_template' 'decrease' %}">{% icon 'excel' 18 %} نمونه لیست کاهشی</a>
+  </div>
 </div>
 
 <div class="grid grid--main">
   <form class="card" method="post" enctype="multipart/form-data">{% csrf_token %}
     <div class="card__head"><div class="card__title">{% icon 'upload' %} مشخصات لیست</div></div>
     <div class="card__body">
-      {% if form.non_field_errors %}<div class="alert alert--error">{% icon 'close' %}{{ form.non_field_errors|join:" " }}</div>{% endif %}
+      {% if form.non_field_errors %}<div class="alert alert--error">{% icon 'close' %}<span>{{ form.non_field_errors|join:" " }}</span></div>{% endif %}
+      <div class="alert alert--info" style="margin-bottom:16px">{% icon 'calendar' %}<span>ماه جاری: <strong class="num">{{ period }}</strong> — هر شرکت در هر ماه فقط
+        {% if settings_obj.monthly_limit_per_kind %}یک لیست از هر نوع{% else %}یک‌بار{% endif %} می‌تواند اکسل بفرستد (لیست‌های ردشده یا لغوشده حساب نمی‌شوند).</span></div>
       <div class="form-grid">
         {% include "insurance/partials/field.html" with field=form.company %}
         {% include "insurance/partials/field.html" with field=form.kind %}
@@ -23,7 +28,7 @@
             {{ form.excel_file }}
             <span class="drop__icon">{% icon 'excel' 26 %}</span>
             <span class="drop__title">فایل xlsx را بکشید یا کلیک کنید</span>
-            <span class="field__help">کد ملی، نام، نام خانوادگی، کد پرسنلی، شبا، …</span>
+            <span class="field__help">۳۲ ستون قالب نمونه (Name، LName، CodeMelli، …) — فایل تغییر داده نمی‌شود</span>
             <span class="drop__name"></span>
           </label>
           {% for e in form.excel_file.errors %}<span class="field__error">{{ e }}</span>{% endfor %}
@@ -55,11 +60,16 @@
       <div class="card__head"><div class="card__title">{% icon 'info' %} بعد از بارگذاری چه می‌شود؟</div></div>
       <ul class="timeline">
         <li><div class="timeline__text">پیام «دریافت شد و در حال بررسی است» در ایتا برای شرکت ارسال می‌شود.</div></li>
-        <li class="tl--validated"><div class="timeline__text">تک‌تک سطرها بررسی می‌شوند: کد ملی (رقم کنترل)، شبا (IR + ۲۴ رقم)، کد پرسنلی، تکراری‌ها.</div></li>
-        <li class="tl--conflict_found"><div class="timeline__text">کد ملی‌هایی که در اختیار شرکت دیگری است به‌عنوان «تداخل» علامت می‌خورند.</div></li>
+        <li class="tl--validated"><div class="timeline__text">هر سطر با قوانین ستون‌ها بررسی می‌شود: ستون‌های قرمز باید خالی باشند، جنسیت ۲۶/۲۷، اصلی/فرعی ۳۱/۳۲، نسبت، تکفل، دلیل الحاقیه، روز شروع پوشش ۱ تا {{ settings_obj.begin_date_max_day }}، موبایل ۰۹ یا ‎+989، کد ملی و شبا.</div></li>
+        <li class="tl--conflict_found"><div class="timeline__text">کد ملی‌هایی که در اختیار شرکت دیگری است «تداخل» می‌خورند.</div></li>
+        <li class="tl--cancelled"><div class="timeline__text">در لیست کاهشی: اگر کسی (یا عضو خانوارش) از بیمه استفاده کرده باشد، لیست رد می‌شود. اگر مورد فرعی باشد، قبل از قبول شدن تایید گرفته می‌شود.</div></li>
         <li class="tl--message_sent"><div class="timeline__text">اگر خطا باشد، متن دقیق خطاها در ایتا برای شرکت ارسال می‌شود.</div></li>
-        <li class="tl--sent_to_insurer"><div class="timeline__text">لیست سالم آماده ارسال به شرکت بیمه است.</div></li>
+        <li class="tl--sent_to_insurer"><div class="timeline__text">لیست سالم با همان فایل اصلی برای بیمه ارسال می‌شود؛ بیمه‌شدن افراد بعد از رسیدن الحاقیه ثبت می‌شود.</div></li>
       </ul>
+    </section>
+    <section class="card">
+      <div class="card__head"><div class="card__title">{% icon 'setting4' %} قوانین ستون‌ها</div><a class="btn btn--sm" href="{% url 'insurance:excel_settings' %}">مشاهده و تغییر</a></div>
+      <div class="card__body muted" style="font-size:13px">اینکه کدام ستون باید پر یا خالی باشد و کدام کدها فعلاً مجازند، از صفحه «قوانین اکسل» یا پنل ادمین قابل تغییر است.</div>
     </section>
   </aside>
 </div>

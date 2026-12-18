@@ -1,0 +1,8 @@
+<form method="post" action="{% url 'insurance:employee_used' emp.pk %}" data-used-switch>{% csrf_token %}
+  <input type="hidden" name="next" value="{{ request.get_full_path }}">
+  <label class="switch" title="اگر روشن باشد، تا زمان تسویه حساب هر لیست کاهشی شامل این شخص رد می‌شود">
+    <input type="checkbox" name="used" value="1" {% if emp.used_insurance %}checked{% endif %} {% if emp.status != 'active' %}disabled{% endif %}>
+    <span class="switch__track"></span> از بیمه استفاده کرده
+  </label>
+  <noscript><button class="btn btn--sm">ذخیره</button></noscript>
+</form>

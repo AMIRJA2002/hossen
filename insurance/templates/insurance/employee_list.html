@@ -1,36 +1,59 @@
 {% extends "insurance/base.html" %}{% load insurance_tags %}
-{% block title %}کارکنان{% endblock %}
-{% block heading %}کارکنان{% endblock %}
+{% block title %}بیمه‌شدگان{% endblock %}
+{% block heading %}بیمه‌شدگان{% endblock %}
 {% block content %}
 <div class="page-head">
-  <h1>کارکنان<small>هر کد ملی یک رکورد؛ شرکت فعلی همان شرکتی است که این شخص را بیمه کرده</small></h1>
-  <a class="btn btn--ghost" href="{% qs export=1 page='' %}">{% icon 'download' 18 %} خروجی اکسل</a>
+  <h1>بیمه‌شدگان<small>{{ counts.active }} نفر بیمه‌شده · {{ counts.ended }} بیمه پایان‌یافته · {{ counts.used }} نفر از بیمه استفاده کرده‌اند</small></h1>
+  <div class="page-head__actions">
+    <a class="btn btn--ghost" href="{% qs export=1 page='' %}">{% icon 'download' 18 %} خروجی اکسل</a>
+    <a class="btn btn--primary" href="{% url 'insurance:coverage_home' %}#manual">{% icon 'add' 18 %} ثبت بیمه‌شده</a>
+  </div>
 </div>
 <section class="card">
   <form class="filters">
-    <input class="ds-input grow" name="q" value="{{ q }}" placeholder="کد ملی، نام یا کد پرسنلی">
+    <input class="ds-input grow" name="q" value="{{ f.q }}" placeholder="کد ملی، نام یا کد ملی سرپرست خانوار">
     <select class="ds-select" name="company"><option value="">همه شرکت‌ها</option>
-      {% for c in companies %}<option value="{{ c.pk }}" {% if company == c.pk|stringformat:"d" %}selected{% endif %}>{{ c }}</option>{% endfor %}</select>
+      {% for c in companies %}<option value="{{ c.pk }}" {% if f.company == c.pk|stringformat:"d" %}selected{% endif %}>{{ c }}</option>{% endfor %}</select>
     <select class="ds-select" name="status"><option value="">همه وضعیت‌ها</option>
-      {% for k, l in statuses %}<option value="{{ k }}" {% if status == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+      {% for k, l in statuses %}<option value="{{ k }}" {% if f.status == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+    <select class="ds-select" name="bs"><option value="">اصلی و فرعی</option>
+      <option value="31" {% if f.bs == '31' %}selected{% endif %}>فقط اصلی</option><option value="32" {% if f.bs == '32' %}selected{% endif %}>فقط فرعی</option></select>
+    <select class="ds-select" name="used"><option value="">استفاده از بیمه: همه</option>
+      <option value="1" {% if f.used == '1' %}selected{% endif %}>استفاده کرده</option><option value="0" {% if f.used == '0' %}selected{% endif %}>استفاده نکرده</option></select>
     <button class="btn btn--ghost">{% icon 'filter' 18 %} فیلتر</button>
   </form>
   {% if page.object_list %}
-  <div class="table-wrap"><table class="table">
-    <thead><tr><th>کد ملی</th><th>نام و نام خانوادگی</th><th>کد پرسنلی</th><th>شبا</th><th>شرکت</th><th>وضعیت</th><th>آخرین لیست</th></tr></thead>
-    <tbody>{% for e in page %}
-      <tr>
-        <td><a class="mono strong" href="{% url 'insurance:employee_detail' e.pk %}">{{ e.national_code }}</a></td>
-        <td class="strong">{{ e.full_name }}</td>
-        <td class="num">{{ e.personnel_code|default:"—" }}</td>
-        <td class="mono">{{ e.iban|default:"—" }}</td>
-        <td>{{ e.company|default:"—" }}</td>
-        <td>{% badge e.status e.get_status_display %}</td>
-        <td>{% if e.last_submission %}<a class="mono" href="{% url 'insurance:submission_detail' e.last_submission_id %}">{{ e.last_submission.ref }}</a>{% else %}—{% endif %}</td>
-      </tr>
-    {% endfor %}</tbody>
-  </table></div>
+  <div class="emp-grid">
+    {% for e in page %}
+      <article class="emp-card {% if e.used_insurance %}is-used{% endif %} {% if e.status == 'ended' %}is-ended{% endif %}">
+        <div class="emp-card__head">
+          <span class="avatar">{{ e.first_name|first|default:"؟" }}</span>
+          <div style="min-width:0;flex:1">
+            <div class="emp-card__name"><a href="{% url 'insurance:employee_detail' e.pk %}">{{ e.full_name }}</a></div>
+            <div class="mono faint" style="font-size:12.5px">{{ e.national_code }}</div>
+          </div>
+          {% include "insurance/partials/details_pop.html" with data=e.data title="ستون‌های اکسل این شخص" %}
+        </div>
+        <div class="emp-card__meta">
+          {% badge e.status e.get_status_display %}
+          {% if e.bs_kind %}<span class="tag">{% code 'BSKind' e.bs_kind %}</span>{% endif %}
+          {% if e.bs_kind == '32' %}<span class="tag">{% code 'Nesbat' e.relation %}</span>{% endif %}
+        </div>
+        <dl class="emp-card__rows">
+          <dt>شرکت</dt><dd>{{ e.company|default:"—" }}</dd>
+          {% if e.bs_kind == '32' %}<dt>بیمه‌شده اصلی</dt><dd class="mono">{{ e.household_code|default:"—" }}</dd>{% endif %}
+          <dt>جنسیت</dt><dd>{% if e.gender %}{% code 'Jens' e.gender %}{% else %}—{% endif %}</dd>
+          <dt>شروع پوشش</dt><dd class="num">{{ e.begin_date|default:"—" }}</dd>
+          {% if e.status == 'ended' %}<dt>پایان بیمه</dt><dd>{{ e.ended_at|jday }} · {{ e.end_reason }}</dd>{% endif %}
+        </dl>
+        <div class="emp-card__foot">
+          {% include "insurance/partials/used_switch.html" with emp=e %}
+          <span class="faint" style="font-size:12px">{{ e.get_source_display }}</span>
+        </div>
+      </article>
+    {% endfor %}
+  </div>
   {% include "insurance/partials/pagination.html" %}
-  {% else %}{% include "insurance/partials/empty.html" with title="کارمندی پیدا نشد" text="کارکنان پس از ارسال لیست به بیمه در اینجا ثبت می‌شوند." icon_name="users" %}{% endif %}
+  {% else %}{% include "insurance/partials/empty.html" with title="بیمه‌شده‌ای پیدا نشد" text="افراد بعد از اعمال اکسل الحاقیه بیمه (یا ثبت دستی) اینجا می‌آیند." icon_name="users" %}{% endif %}
 </section>
 {% endblock %}

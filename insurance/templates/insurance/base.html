@@ -21,22 +21,29 @@
     <nav>
       <a class="nav__item {% nav_active 'dashboard' %}" href="{% url 'insurance:dashboard' %}">{% icon 'dashboard' %} داشبورد</a>
 
-      <div class="nav__label">فرایند بیمه</div>
+      <div class="nav__label">فرایند لیست‌ها</div>
       <a class="nav__item {% nav_active 'submission_upload' %}" href="{% url 'insurance:submission_upload' %}">{% icon 'upload' %} بارگذاری لیست</a>
       <a class="nav__item {% nav_active 'submission_list' 'submission_detail' %}" href="{% url 'insurance:submission_list' %}">{% icon 'task' %} لیست‌ها
-        {% if nav_ready %}<span class="nav__count nav__count--primary" title="آماده ارسال">{{ nav_ready }}</span>{% endif %}</a>
+        {% if nav_ready %}<span class="nav__count nav__count--primary" title="آماده ارسال یا منتظر تایید">{{ nav_ready }}</span>{% endif %}</a>
       <a class="nav__item {% nav_active 'conflict' %}" href="{% url 'insurance:conflict_list' %}">{% icon 'warning' %} تداخل‌ها
         {% if nav_open_conflicts %}<span class="nav__count">{{ nav_open_conflicts }}</span>{% endif %}</a>
-      <a class="nav__item {% nav_active 'employee' %}" href="{% url 'insurance:employee_list' %}">{% icon 'users' %} کارکنان</a>
+
+      <div class="nav__label">بیمه‌شدگان</div>
+      <a class="nav__item {% nav_active 'coverage' 'endorsement' 'apply_list' %}" href="{% url 'insurance:coverage_home' %}">{% icon 'doc_upload' %} الحاقیه و ثبت بیمه
+        {% if nav_drafts %}<span class="nav__count nav__count--primary" title="الحاقیه اعمال‌نشده">{{ nav_drafts }}</span>{% endif %}</a>
+      <a class="nav__item {% nav_active 'employee' %}" href="{% url 'insurance:employee_list' %}">{% icon 'user_tick' %} بیمه‌شدگان</a>
+      <a class="nav__item {% nav_active 'ended' %}" href="{% url 'insurance:ended_list' %}">{% icon 'user_remove' %} بیمه‌های پایان‌یافته</a>
+      <a class="nav__item {% nav_active 'not_insured' %}" href="{% url 'insurance:not_insured_list' %}">{% icon 'shield_cross' %} بیمه نشده‌ها</a>
 
       <div class="nav__label">طرف‌ها</div>
       <a class="nav__item {% nav_active 'company' %}" href="{% url 'insurance:company_list' %}">{% icon 'building' %} شرکت‌های پیمانکار</a>
       <a class="nav__item {% nav_active 'insurer' %}" href="{% url 'insurance:insurer_list' %}">{% icon 'shield' %} شرکت‌های بیمه</a>
 
-      <div class="nav__label">پیام و گزارش</div>
+      <div class="nav__label">پیام، گزارش و تنظیمات</div>
       <a class="nav__item {% nav_active 'message' %}" href="{% url 'insurance:message_list' %}">{% icon 'message' %} پیام‌های ایتا</a>
       <a class="nav__item {% nav_active 'report' %}" href="{% url 'insurance:report' %}">{% icon 'chart' %} گزارش رویدادها</a>
-      <a class="nav__item {% nav_active 'template' %}" href="{% url 'insurance:template_list' %}">{% icon 'note' %} قالب پیام‌ها</a>
+      <a class="nav__item {% nav_active 'template' %}" href="{% url 'insurance:template_list' %}">{% icon 'note' %} قالب پیام و اتصال ایتا</a>
+      <a class="nav__item {% nav_active 'excel_settings' %}" href="{% url 'insurance:excel_settings' %}">{% icon 'setting4' %} قوانین اکسل</a>
     </nav>
 
     <div class="sider__foot">
@@ -62,7 +69,7 @@
       </div>
       <span class="topbar__spacer"></span>
       <form class="search" action="{% url 'insurance:employee_list' %}">
-        {% icon 'search' 18 %}<input name="q" placeholder="جستجوی کد ملی یا نام کارمند…" aria-label="جستجو">
+        {% icon 'search' 18 %}<input name="q" placeholder="جستجوی کد ملی یا نام بیمه‌شده…" aria-label="جستجو">
       </form>
       {% if eitaa_live %}
         <span class="status-pill status-pill--live" title="پیام‌ها واقعاً به ایتا ارسال می‌شوند"><span class="dot"></span>ایتا متصل</span>

@@ -1,4 +1,8 @@
-"""خواندن اکسل ورودی، ساخت اکسل نمونه و اکسل خروجی برای شرکت بیمه."""
+"""
+خواندن اکسل‌های ورودی (قالب ثابت افزایشی/کاهشی)، اکسل الحاقیه بیمه و ساخت اکسل گزارش‌ها.
+
+فایل‌های ورودی هیچ‌وقت تغییر داده نمی‌شوند؛ همان فایل اصلی برای بیمه ارسال می‌شود.
+"""
 
 import io
 import re
@@ -7,23 +11,8 @@ from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
+from .excel_format import COLUMN_ORDER
 from .validators import to_text
-
-# ستون‌های استاندارد و عنوان‌هایی که در اکسل شرکت‌ها برایشان دیده می‌شود.
-# برای پشتیبانی از عنوان جدید کافیست به این لیست اضافه شود.
-COLUMNS = {
-    "national_code": ("کد ملی", ["کد ملی", "کدملی", "شماره ملی", "شمارهملی", "national_code", "nationalcode"]),
-    "first_name": ("نام", ["نام", "first_name", "firstname"]),
-    "last_name": ("نام خانوادگی", ["نام خانوادگی", "نامخانوادگی", "فامیلی", "last_name", "lastname"]),
-    "full_name": ("نام و نام خانوادگی", ["نام و نام خانوادگی", "ناموناموخانوادگی", "full_name", "fullname"]),
-    "father_name": ("نام پدر", ["نام پدر", "father_name"]),
-    "personnel_code": ("کد پرسنلی", ["کد پرسنلی", "کدپرسنلی", "شماره پرسنلی", "شمارهپرسنلی", "personnel_code"]),
-    "iban": ("شماره شبا", ["شماره شبا", "شبا", "شمارهشبا", "شبا بانکی", "iban", "sheba"]),
-    "birth_date": ("تاریخ تولد", ["تاریخ تولد", "تاریختولد", "birth_date"]),
-    "mobile": ("موبایل", ["موبایل", "شماره موبایل", "شماره همراه", "تلفن همراه", "همراه", "mobile"]),
-}
-
-OUTPUT_COLUMNS = ["national_code", "first_name", "last_name", "father_name", "personnel_code", "iban", "birth_date", "mobile"]
 
 
 class ExcelStructureError(Exception):
@@ -31,74 +20,137 @@ class ExcelStructureError(Exception):
 
 
 def _norm_header(value) -> str:
-    text = to_text(value).lower()
-    text = re.sub(r"[\s‌_\-:*()]", "", text)
-    return text
+    return re.sub(r"[\s‌_\-:*()]", "", to_text(value)).lower()
 
 
-_ALIAS = {}
-for _key, (_label, _aliases) in COLUMNS.items():
-    for _a in _aliases:
-        _ALIAS[_norm_header(_a)] = _key
+_HEADER_KEYS = {_norm_header(c): c for c in COLUMN_ORDER}
+_PERSIAN = re.compile(r"[؀-ۿ]")
+
+
+def _load_rows(file_obj):
+    try:
+        wb = load_workbook(file_obj, data_only=True)
+    except Exception as exc:  # فایل خراب یا غیر xlsx
+        raise ExcelStructureError(f"فایل اکسل قابل خواندن نیست: {exc}") from exc
+    ws = wb.worksheets[0]
+    # سلول‌های ادغام‌شده یادداشت هستند نه داده (مثل یادداشت F10:H16 در فایل نمونه)
+    merged = set()
+    for rng in ws.merged_cells.ranges:
+        if rng.size["rows"] * rng.size["columns"] > 1:
+            merged.update((r, c) for r in range(rng.min_row, rng.max_row + 1) for c in range(rng.min_col, rng.max_col + 1))
+    rows = [
+        tuple(None if (cell.row, cell.column) in merged else cell.value for cell in row)
+        for row in ws.iter_rows()
+    ]
+    wb.close()
+    if not rows:
+        raise ExcelStructureError("فایل اکسل خالی است.")
+    return rows
 
 
 def parse_workbook(file_obj):
     """
-    خروجی: لیستی از dict شامل row_number و ستون‌های شناخته‌شده و extra.
-    ردیف عنوان در ۱۰ ردیف اول جستجو می‌شود.
+    اکسل افزایشی/کاهشی را می‌خواند.
+    خروجی: [{"row_number": n, "values": {"Name": "...", "CodeMelli": "...", ...}}]
     """
-    try:
-        wb = load_workbook(file_obj, read_only=True, data_only=True)
-    except Exception as exc:  # فایل خراب یا غیر xlsx
-        raise ExcelStructureError(f"فایل اکسل قابل خواندن نیست: {exc}") from exc
-
-    ws = wb.worksheets[0]
-    rows = list(ws.iter_rows(values_only=True))
-    wb.close()
-    if not rows:
-        raise ExcelStructureError("فایل اکسل خالی است.")
+    rows = _load_rows(file_obj)
 
     header_idx, mapping = None, {}
     for idx, row in enumerate(rows[:10]):
         found = {}
         for col, cell in enumerate(row):
-            key = _ALIAS.get(_norm_header(cell))
+            key = _HEADER_KEYS.get(_norm_header(cell))
             if key and key not in found.values():
                 found[col] = key
-        if len(found) >= 2:
+        if "CodeMelli" in found.values():
             header_idx, mapping = idx, found
             break
 
     if header_idx is None:
-        raise ExcelStructureError("ردیف عنوان ستون‌ها پیدا نشد. ستون‌هایی مثل «کد ملی» و «نام» باید وجود داشته باشد.")
-    if "national_code" not in mapping.values():
-        raise ExcelStructureError("ستون «کد ملی» در فایل وجود ندارد.")
+        raise ExcelStructureError(
+            "ردیف عنوان ستون‌ها پیدا نشد. فایل باید دقیقاً روی اکسل نمونه سایت "
+            "(با ستون‌های Name، LName، CodeMelli و …) پر شده باشد."
+        )
+    missing = [c for c in COLUMN_ORDER if c not in mapping.values()]
+    if missing:
+        raise ExcelStructureError(
+            "این ستون‌های قالب در فایل نیست: " + "، ".join(missing) + ". لطفاً از اکسل نمونه سایت استفاده شود."
+        )
 
-    headers = rows[header_idx]
+    code_col = next(col for col, key in mapping.items() if key == "CodeMelli")
     result = []
     for offset, row in enumerate(rows[header_idx + 1:], start=header_idx + 2):
         if row is None or all(to_text(c) == "" for c in row):
             continue
-        item = {"row_number": offset, "extra": {}}
-        for col, cell in enumerate(row):
-            if col in mapping:
-                item[mapping[col]] = cell
-            elif col < len(headers) and to_text(headers[col]):
-                value = to_text(cell)
-                if value:
-                    item["extra"][to_text(headers[col])] = value
-        if "full_name" in item and not (item.get("first_name") or item.get("last_name")):
-            parts = to_text(item.pop("full_name")).split(" ", 1)
-            item["first_name"] = parts[0]
-            item["last_name"] = parts[1] if len(parts) > 1 else ""
-        item.pop("full_name", None)
-        result.append(item)
+        code_cell = to_text(row[code_col]) if code_col < len(row) else ""
+        # ردیف توضیح فارسی زیر عنوان‌ها («کدملی»، «نام»، …) داده نیست
+        if offset <= header_idx + 3 and _PERSIAN.search(code_cell):
+            continue
+        values = {key: (to_text(row[col]) if col < len(row) else "") for col, key in mapping.items()}
+        result.append({"row_number": offset, "values": values})
 
     if not result:
         raise ExcelStructureError("هیچ سطر داده‌ای زیر ردیف عنوان پیدا نشد.")
     return result
 
 
+# ---------------------------------------------------------------------------
+# اکسل الحاقیه بیمه
+# ---------------------------------------------------------------------------
+_CODE_HEADERS = {_norm_header(x) for x in ("CodeMelli", "کد ملی", "کدملی", "شماره ملی", "national_code")}
+_NAME_HEADERS = {_norm_header("Name"): "1", _norm_header("نام"): "1",
+                 _norm_header("LName"): "2", _norm_header("نام خانوادگی"): "2"}
+
+
+def parse_endorsement(file_obj):
+    """
+    اکسل جواب بیمه را می‌خواند. ستون مشترک کد ملی (CodeMelli) الزامی است.
+    خروجی: (rows, notes) — rows: [{"row_number", "code", "name"}]، notes: نتیجه بررسی ستون‌ها
+    """
+    rows = _load_rows(file_obj)
+    header_idx = code_col = None
+    for idx, row in enumerate(rows[:10]):
+        for col, cell in enumerate(row):
+            if _norm_header(cell) in _CODE_HEADERS:
+                header_idx, code_col = idx, col
+                break
+        if header_idx is not None:
+            break
+    if header_idx is None:
+        raise ExcelStructureError("ستون کد ملی (CodeMelli) در اکسل الحاقیه پیدا نشد.")
+
+    header = rows[header_idx]
+    name_cols = {}
+    for col, cell in enumerate(header):
+        k = _NAME_HEADERS.get(_norm_header(cell))
+        if k and k not in name_cols:
+            name_cols[k] = col
+    present = {_HEADER_KEYS[_norm_header(c)] for c in header if _norm_header(c) in _HEADER_KEYS}
+    notes = [f"ستون مقایسه: «{to_text(header[code_col])}» (ستون {get_column_letter(code_col + 1)} اکسل)"]
+    if len(present) > 1:
+        missing = [c for c in COLUMN_ORDER if c not in present]
+        notes.append(f"{len(present)} ستون از {len(COLUMN_ORDER)} ستون قالب استاندارد در فایل هست"
+                     + (f"؛ ستون‌های نبوده: {'، '.join(missing)}" if missing else "؛ همه ستون‌های قالب موجود است."))
+    else:
+        notes.append("فایل در قالب استاندارد ۳۲ ستونی نیست؛ فقط ستون کد ملی برای مقایسه استفاده شد.")
+
+    out = []
+    for offset, row in enumerate(rows[header_idx + 1:], start=header_idx + 2):
+        if row is None or all(to_text(c) == "" for c in row):
+            continue
+        code = to_text(row[code_col]) if code_col < len(row) else ""
+        if offset <= header_idx + 3 and _PERSIAN.search(code):
+            continue
+        name = " ".join(to_text(row[c]) for _, c in sorted(name_cols.items()) if c < len(row) and to_text(row[c]))
+        out.append({"row_number": offset, "code": code, "name": name})
+    if not out:
+        raise ExcelStructureError("هیچ سطر داده‌ای در اکسل الحاقیه پیدا نشد.")
+    return out, notes
+
+
+# ---------------------------------------------------------------------------
+# خروجی گزارش‌ها
+# ---------------------------------------------------------------------------
 def _styled_sheet(ws, headers):
     ws.sheet_view.rightToLeft = True
     head_fill = PatternFill("solid", fgColor="3A3AE4")
@@ -109,30 +161,6 @@ def _styled_sheet(ws, headers):
         cell.alignment = Alignment(horizontal="center", vertical="center")
         ws.column_dimensions[get_column_letter(i)].width = 22
     ws.freeze_panes = "A2"
-
-
-def build_template() -> bytes:
-    wb = Workbook()
-    ws = wb.active
-    ws.title = "کارکنان"
-    _styled_sheet(ws, [COLUMNS[k][0] for k in OUTPUT_COLUMNS])
-    ws.append(["0012345679", "علی", "رضایی", "حسن", "1001", "IR820540102680020817909002", "1370/01/15", "09121234567"])
-    buf = io.BytesIO()
-    wb.save(buf)
-    return buf.getvalue()
-
-
-def build_output(submission, rows) -> bytes:
-    """اکسل تمیز و اعتبارسنجی‌شده برای ارسال به شرکت بیمه."""
-    wb = Workbook()
-    ws = wb.active
-    ws.title = submission.get_kind_display()[:30]
-    _styled_sheet(ws, ["ردیف"] + [COLUMNS[k][0] for k in OUTPUT_COLUMNS] + ["شرکت"])
-    for i, row in enumerate(rows, start=1):
-        ws.append([i] + [getattr(row, k) for k in OUTPUT_COLUMNS] + [submission.company.name])
-    buf = io.BytesIO()
-    wb.save(buf)
-    return buf.getvalue()
 
 
 def build_table(title, headers, data_rows) -> bytes:

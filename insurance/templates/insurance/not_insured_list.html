@@ -1,0 +1,31 @@
+{% extends "insurance/base.html" %}{% load insurance_tags %}
+{% block title %}بیمه نشده‌ها{% endblock %}
+{% block heading %}بیمه نشده‌ها{% endblock %}
+{% block crumbs %}بیمه‌شدگان / بیمه نشده‌ها{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>بیمه نشده‌ها<small>افرادی که در اکسل‌های افزایشی بوده‌اند ولی در اکسل الحاقیه بیمه نیامده‌اند (و بعداً هم بیمه نشده‌اند)</small></h1>
+  <a class="btn btn--ghost" href="{% qs export=1 page='' %}">{% icon 'download' 18 %} خروجی اکسل</a>
+</div>
+<section class="card">
+  <form class="filters">
+    <input class="ds-input grow" name="q" value="{{ q }}" placeholder="کد ملی یا نام">
+    <select class="ds-select" name="company"><option value="">همه شرکت‌ها</option>
+      {% for c in companies %}<option value="{{ c.pk }}" {% if company == c.pk|stringformat:"d" %}selected{% endif %}>{{ c }}</option>{% endfor %}</select>
+    <button class="btn btn--ghost">{% icon 'filter' 18 %} فیلتر</button>
+  </form>
+  {% if page.object_list %}
+  <div class="table-wrap"><table class="table">
+    <thead><tr><th>کد ملی</th><th>نام</th><th>اصلی/فرعی</th><th>شرکت</th><th>لیست افزایشی</th><th>الحاقیه</th><th>زمان مقایسه</th><th></th></tr></thead>
+    <tbody>{% for i in page %}
+      <tr><td class="mono strong">{{ i.national_code }}</td><td class="strong">{{ i.full_name|default:"—" }}</td>
+        <td>{% if i.row %}{% code 'BSKind' i.row.bs_kind %}{% else %}—{% endif %}</td><td>{{ i.company|default:"—" }}</td>
+        <td>{% if i.submission %}<a class="mono" href="{% url 'insurance:submission_detail' i.submission_id %}">{{ i.submission.ref }}</a>{% else %}—{% endif %}</td>
+        <td><a class="mono" href="{% url 'insurance:endorsement_detail' i.endorsement_id %}">{{ i.endorsement.ref }}</a></td>
+        <td class="num muted">{{ i.endorsement.applied_at|jdate }}</td>
+        <td>{% if i.row %}{% include "insurance/partials/details_pop.html" with data=i.row.data %}{% endif %}</td></tr>
+    {% endfor %}</tbody></table></div>
+  {% include "insurance/partials/pagination.html" %}
+  {% else %}{% include "insurance/partials/empty.html" with title="موردی نیست" text="بعد از اعمال اکسل الحاقیه، کسانی که در الحاقیه نبوده‌اند اینجا گزارش می‌شوند." icon_name="shield_cross" %}{% endif %}
+</section>
+{% endblock %}

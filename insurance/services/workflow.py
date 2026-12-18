@@ -1,19 +1,27 @@
 """
-منطق اصلی فرایند: دریافت فایل → اعتبارسنجی → تداخل → ارسال به بیمه → اعمال روی کارکنان.
+منطق اصلی فرایند لیست‌ها:
+دریافت فایل → اعتبارسنجی (قوانین ستون‌ها) → تداخل → تایید موارد فرعی (کاهشی) → ارسال به بیمه.
+
+ثبت «بیمه‌شده» و «پایان بیمه» در services/coverage.py است؛ ارسال لیست به بیمه به‌تنهایی
+کسی را بیمه‌شده ثبت نمی‌کند.
 ویوها فقط این توابع را صدا می‌زنند تا منطق در یک جا باشد و بعدا راحت به API تبدیل شود.
 """
 
-from django.core.files.base import ContentFile
+import os
+
+import jdatetime
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from ..models import (
-    AuditEvent, Conflict, Contact, Employee, MessageTemplate, Submission, SubmissionRow,
+    AuditEvent, Conflict, Contact, Employee, MessageTemplate, PanelSettings, Submission, SubmissionRow,
 )
-from . import validators as v
 from .audit import log_event
 from .eitaa import notify
-from .excel import ExcelStructureError, build_output, parse_workbook
+from .excel import ExcelStructureError, parse_workbook
+from .excel_format import FIELD_MAP
+from .rules import RuleSet
 
 Kind = Submission.Kind
 Status = Submission.Status
@@ -22,27 +30,31 @@ RowStatus = SubmissionRow.Status
 DEFAULT_TEMPLATES = {
     MessageTemplate.Key.RECEIVED: (
         "📥 {company}\n"
-        "فایل اکسل «{kind}» به همراه نامه پیوست{letter} دریافت شد و در حال بررسی است.\n"
+        "فایل «{kind}» به همراه نامه پیوست{letter} دریافت شد و در حال بررسی است.\n"
         "شماره پیگیری: {ref}\n"
         "زمان دریافت: {date}"
     ),
     MessageTemplate.Key.INVALID: (
         "⚠️ {company}\n"
-        "لیست «{kind}» با شماره پیگیری {ref} تایید نشد.\n"
+        "«{kind}» با شماره پیگیری {ref} رد شد.\n"
         "تعداد کل سطرها: {total} — سطرهای دارای خطا: {error_count}\n"
         "لطفاً موارد زیر اصلاح و فایل به همراه نامه مجدداً ارسال شود:\n\n"
         "{errors}"
     ),
     MessageTemplate.Key.TO_INSURER: (
         "{insurer} محترم\n"
-        "با سلام و احترام، لیست «{kind}» کارکنان شرکت {company} شامل {count} نفر "
+        "با سلام و احترام، «{kind}» کارکنان شرکت {company} شامل {count} نفر "
         "جهت اقدام لازم پیوست می‌باشد.\n"
         "شماره پیگیری: {ref}\n"
         "زمان ارسال: {date}"
     ),
     MessageTemplate.Key.FORWARDED: (
         "✅ {company}\n"
-        "لیست «{kind}» با شماره پیگیری {ref} تایید شد و برای بیمه {insurer} ارسال گردید ({count} نفر)."
+        "«{kind}» با شماره پیگیری {ref} تایید شد و برای بیمه {insurer} ارسال گردید ({count} نفر)."
+    ),
+    MessageTemplate.Key.TEST: (
+        "🔔 پیام آزمایشی سامانه بیمه کارکنان\n"
+        "اتصال ایتا برقرار است. زمان: {date}"
     ),
 }
 
@@ -50,18 +62,6 @@ PLACEHOLDERS = {
     "company": "نام شرکت پیمانکار", "kind": "نوع لیست", "ref": "شماره پیگیری", "date": "تاریخ و ساعت (شمسی)",
     "letter": "شماره نامه", "total": "تعداد کل سطرها", "error_count": "تعداد سطرهای خطادار",
     "errors": "متن خطاها", "insurer": "نام شرکت بیمه", "count": "تعداد نفرات ارسالی",
-}
-
-REQUIRED_FIELDS = {
-    Kind.NEW: ["national_code", "first_name", "last_name", "personnel_code", "iban"],
-    Kind.INCREASE: ["national_code", "first_name", "last_name", "personnel_code", "iban"],
-    Kind.EDIT: ["national_code"],
-    Kind.DECREASE: ["national_code"],
-}
-
-FIELD_LABELS = {
-    "national_code": "کد ملی", "first_name": "نام", "last_name": "نام خانوادگی", "personnel_code": "کد پرسنلی",
-    "iban": "شماره شبا", "mobile": "موبایل", "father_name": "نام پدر", "birth_date": "تاریخ تولد",
 }
 
 MAX_ERROR_LINES = 60
@@ -85,22 +85,27 @@ def get_template(key):
 
 
 def jalali_now():
-    import jdatetime
     return jdatetime.datetime.fromgregorian(datetime=timezone.localtime()).strftime("%Y/%m/%d ساعت %H:%M")
 
 
-def render_message(key, submission, **extra):
-    ctx = _SafeDict(
-        company=submission.company.name,
-        kind=submission.get_kind_display(),
-        ref=submission.ref,
-        date=jalali_now(),
-        letter=f" (شماره نامه {submission.letter_number})" if submission.letter_number else "",
-        total=submission.total_rows,
-        error_count=submission.error_rows,
-        insurer=submission.insurer.name if submission.insurer else "",
-        count=submission.valid_rows,
-    )
+def current_period():
+    """ماه شمسی جاری به‌شکل 1405/09"""
+    return jdatetime.datetime.fromgregorian(datetime=timezone.localtime()).strftime("%Y/%m")
+
+
+def render_message(key, submission=None, **extra):
+    ctx = _SafeDict(date=jalali_now())
+    if submission is not None:
+        ctx.update(
+            company=submission.company.name,
+            kind=submission.get_kind_display(),
+            ref=submission.ref,
+            letter=f" (شماره نامه {submission.letter_number})" if submission.letter_number else "",
+            total=submission.total_rows,
+            error_count=submission.error_rows,
+            insurer=submission.insurer.name if submission.insurer else "",
+            count=submission.valid_rows,
+        )
     ctx.update(extra)
     return get_template(key).format_map(ctx)
 
@@ -114,17 +119,39 @@ def insurer_contacts(insurer):
 
 
 # ---------------------------------------------------------------------------
+# سهمیه ماهانه: هر شرکت در هر ماه فقط یک‌بار
+# ---------------------------------------------------------------------------
+def monthly_duplicate(company, kind, period=None):
+    """اگر شرکت در این ماه قبلاً لیستی (که رد یا لغو نشده) فرستاده باشد، همان را برمی‌گرداند."""
+    period = period or current_period()
+    qs = Submission.objects.filter(company=company, period=period).exclude(status__in=Submission.NOT_COUNTED_STATUSES)
+    if PanelSettings.load().monthly_limit_per_kind:
+        qs = qs.filter(kind=kind)
+    return qs.order_by("created_at").first()
+
+
+# ---------------------------------------------------------------------------
 # دریافت فایل
 # ---------------------------------------------------------------------------
+_ROW_MAX = {f.name: f.max_length for f in SubmissionRow._meta.get_fields() if getattr(f, "max_length", None)}
+
+
+def _fit(field, value):
+    return (value or "")[: _ROW_MAX.get(field, 255)]
+
+
 def process_upload(submission, user=None):
     """بعد از ذخیره Submission (اکسل + PDF) صدا زده می‌شود."""
+    if not submission.period:
+        submission.period = current_period()
+        submission.save(update_fields=["period"])
     log_event(
         AuditEvent.Action.UPLOADED,
-        f"لیست «{submission.get_kind_display()}» شرکت {submission.company} با شماره {submission.ref} بارگذاری شد.",
+        f"«{submission.get_kind_display()}» شرکت {submission.company} با شماره {submission.ref} "
+        f"برای ماه {submission.period} بارگذاری شد.",
         user=user, company=submission.company, submission=submission,
-        meta={"excel": submission.excel_file.name, "letter": submission.letter_file.name},
+        meta={"excel": submission.excel_file.name, "letter": submission.letter_file.name, "period": submission.period},
     )
-    # اولین پیام: دریافت شد و در حال بررسی است
     notify(
         company_contacts(submission.company), render_message(MessageTemplate.Key.RECEIVED, submission),
         template_key=MessageTemplate.Key.RECEIVED, company=submission.company, submission=submission, user=user,
@@ -145,21 +172,14 @@ def process_upload(submission, user=None):
     finally:
         submission.excel_file.close()
 
-    SubmissionRow.objects.bulk_create([
-        SubmissionRow(
-            submission=submission, row_number=item["row_number"],
-            national_code=v.to_text(item.get("national_code"))[:20],
-            first_name=v.to_text(item.get("first_name"))[:100],
-            last_name=v.to_text(item.get("last_name"))[:150],
-            father_name=v.to_text(item.get("father_name"))[:100],
-            personnel_code=v.to_text(item.get("personnel_code"))[:50],
-            iban=v.to_text(item.get("iban"))[:40],
-            birth_date=v.to_text(item.get("birth_date"))[:20],
-            mobile=v.to_text(item.get("mobile"))[:20],
-            extra=item.get("extra", {}),
-        )
-        for item in parsed
-    ])
+    objs = []
+    for item in parsed:
+        values = item["values"]
+        row = SubmissionRow(submission=submission, row_number=item["row_number"], data=values)
+        for col, field in FIELD_MAP.items():
+            setattr(row, field, _fit(field, values.get(col, "")))
+        objs.append(row)
+    SubmissionRow.objects.bulk_create(objs)
     log_event(AuditEvent.Action.PARSED, f"{len(parsed)} سطر از فایل خوانده شد.", user=user,
               company=submission.company, submission=submission, meta={"rows": len(parsed)})
     return validate_submission(submission, user=user, notify_company=True)
@@ -168,34 +188,23 @@ def process_upload(submission, user=None):
 # ---------------------------------------------------------------------------
 # اعتبارسنجی
 # ---------------------------------------------------------------------------
-def _check_row(row, kind):
-    """نرمال‌سازی و بررسی قالب یک سطر. خروجی: لیست خطا"""
-    row.national_code = v.normalize_national_code(row.national_code)
-    row.iban = v.normalize_iban(row.iban)
-    row.mobile = v.normalize_mobile(row.mobile)
-    row.personnel_code = v.digits_only(row.personnel_code)
-    row.first_name = v.normalize_name(row.first_name)
-    row.last_name = v.normalize_name(row.last_name)
-    row.father_name = v.normalize_name(row.father_name)
+def household_members(row):
+    """
+    بیمه‌شدگان فعالی که با پایان بیمه این سطر، بیمه‌شان پایان می‌یابد:
+    خود شخص + بیمه‌شده اصلی خانوار + سایر افراد فرعی همان خانوار.
+    (قانون: حذف مورد فرعی در طول سال یعنی حذف مورد اصلی، و با حذف اصلی، فرعی‌ها هم حذف می‌شوند.)
+    """
+    hh = row.household_code or row.national_code
+    cond = Q(national_code=row.national_code) | Q(national_code=hh) | Q(household_code=hh)
+    return list(Employee.objects.filter(cond, status=Employee.Status.ACTIVE).order_by("bs_kind", "last_name"))
 
-    errors = []
-    for field in REQUIRED_FIELDS[kind]:
-        if not getattr(row, field):
-            errors.append(f"{FIELD_LABELS[field]} خالی است")
 
-    if row.national_code and not v.is_valid_national_code(row.national_code):
-        errors.append(f"کد ملی «{row.national_code}» نامعتبر است (باید ۱۰ رقم با رقم کنترل صحیح باشد)")
-    if row.iban and not v.is_valid_iban(row.iban):
-        errors.append(f"شماره شبا «{row.iban}» نامعتبر است (باید IR + ۲۴ رقم صحیح باشد)")
-    if row.personnel_code and not v.is_valid_personnel_code(row.personnel_code):
-        errors.append(f"کد پرسنلی «{row.personnel_code}» باید فقط عدد و حداکثر ۱۵ رقم باشد")
-    if row.mobile and not v.is_valid_mobile(row.mobile):
-        errors.append(f"شماره موبایل «{row.mobile}» نامعتبر است")
-    for field in ("first_name", "last_name", "father_name"):
-        value = getattr(row, field)
-        if value and v.has_digit(value):
-            errors.append(f"{FIELD_LABELS[field]} «{value}» نباید عدد داشته باشد")
-    return errors
+def used_insurance_message(emp, row):
+    if emp.national_code == row.national_code:
+        return (f"این فرد {emp.full_name} ({emp.national_code}) از بیمه خود استفاده کرده و نمی‌تواند "
+                f"تا زمان تسویه حساب بیمه خود را به پایان برساند")
+    return (f"عضو خانوار {emp.full_name} ({emp.national_code}) از بیمه خود استفاده کرده و با حذف این سطر "
+            f"بیمه او هم پایان می‌یابد؛ تا زمان تسویه حساب امکان پایان بیمه نیست")
 
 
 def _find_conflicts(row, submission):
@@ -206,19 +215,20 @@ def _find_conflicts(row, submission):
             and employee.company_id and employee.company_id != submission.company_id):
         found.append({
             "other_company": employee.company, "employee": employee,
-            "reason": f"این شخص هم‌اکنون از طرف شرکت «{employee.company}» در سامانه بیمه است.",
+            "reason": f"این شخص هم‌اکنون از طرف شرکت «{employee.company}» بیمه‌شده است.",
         })
     others = (
         SubmissionRow.objects
         .filter(national_code=row.national_code, submission__status__in=Submission.LOCKING_STATUSES)
-        .exclude(submission=submission).exclude(status=RowStatus.EXCLUDED)
+        .exclude(submission=submission).exclude(status__in=[RowStatus.EXCLUDED, RowStatus.ERROR])
+        .exclude(submission__company=submission.company)
         .select_related("submission__company")
     )
     for other in others:
         osub = other.submission
         found.append({
             "other_company": osub.company, "other_submission": osub, "other_row": other, "employee": employee,
-            "reason": (f"این کد ملی در لیست باز {osub.ref} ({osub.get_kind_display()}) "
+            "reason": (f"این کد ملی در {osub.get_kind_display()} باز {osub.ref} "
                        f"از طرف شرکت «{osub.company}» در حال پیگیری است."),
         })
     return found, employee
@@ -231,44 +241,70 @@ def _recount(submission):
     submission.error_rows = rows.filter(status=RowStatus.ERROR).count()
     submission.conflict_rows = rows.filter(status=RowStatus.CONFLICT).count()
     submission.excluded_rows = rows.filter(status=RowStatus.EXCLUDED).count()
+    submission.dependent_rows = rows.filter(status=RowStatus.OK, bs_kind="32").count()
+
+
+_SAVE_FIELDS = ["national_code", "household_code", "first_name", "last_name", "father_name", "bs_kind", "relation",
+                "takafol_kind", "gender", "mobile", "iban", "begin_date", "add_kind", "birth_date",
+                "errors", "warnings", "status", "employee"]
 
 
 @transaction.atomic
 def validate_submission(submission, user=None, notify_company=False):
-    if submission.parse_error or submission.status in (Status.SENT, Status.CANCELLED):
+    if submission.parse_error or not submission.is_locking and submission.status != Status.INVALID:
         return submission
+    if submission.status == Status.SENT:
+        return submission  # لیست ارسال‌شده دیگر بررسی نمی‌شود
 
     submission.conflicts.filter(status=Conflict.Status.OPEN).delete()
     rows = list(submission.rows.exclude(status=RowStatus.EXCLUDED))
     kind = submission.kind
+    rules = RuleSet(kind)
 
-    seen = {"national_code": {}, "personnel_code": {}, "iban": {}}
+    seen = {}
     for row in rows:
-        row.errors = _check_row(row, kind)
-        row.warnings = []
-        for field in seen:
-            value = getattr(row, field)
-            if not value:
-                continue
-            if value in seen[field]:
-                msg = f"{FIELD_LABELS[field]} تکراری است (با سطر {seen[field][value]})"
-                (row.errors if field == "national_code" else row.warnings).append(msg)
+        errors, warnings, fields = rules.check_row(row.data, submission.period)
+        for name, value in fields.items():
+            setattr(row, name, _fit(name, value))
+        code = row.national_code
+        if code:
+            if code in seen:
+                errors.append(f"کد ملی تکراری است (با سطر {seen[code]})")
             else:
-                seen[field][value] = row.row_number
-        row.status = RowStatus.ERROR if row.errors else RowStatus.OK
+                seen[code] = row.row_number
+        row.errors, row.warnings = errors, warnings
+        row.status = RowStatus.ERROR if errors else RowStatus.OK
+        row.employee = None
+
+    codes_in_file = set(seen)
+    for row in rows:
+        if row.status != RowStatus.OK:
+            continue
+        emp = Employee.objects.filter(national_code=row.national_code).select_related("company").first()
+        row.employee = emp
+        active_here = emp and emp.status == Employee.Status.ACTIVE and emp.company_id == submission.company_id
+        if kind == Kind.INCREASE:
+            if active_here:
+                row.warnings.append("این شخص هم‌اکنون از طرف همین شرکت بیمه‌شده است")
+            if row.is_dependent and row.household_code and row.household_code not in codes_in_file:
+                main_active = Employee.objects.filter(national_code=row.household_code, status=Employee.Status.ACTIVE).exists()
+                if not main_active:
+                    row.warnings.append(f"بیمه‌شده اصلی ({row.household_code}) نه در این لیست هست و نه در فهرست بیمه‌شدگان")
+        else:
+            if not active_here and not (emp and emp.status == Employee.Status.ACTIVE):
+                row.warnings.append("این شخص در فهرست بیمه‌شدگان فعال نیست")
+            for member in household_members(row):
+                if member.used_insurance:
+                    row.errors.append(used_insurance_message(member, row))
+            if row.errors:
+                row.status = RowStatus.ERROR
 
     has_errors = any(r.status == RowStatus.ERROR for r in rows)
     conflicts_to_create = []
     for row in rows:
         if row.status != RowStatus.OK:
             continue
-        found, employee = _find_conflicts(row, submission)
-        row.employee = employee
-        own_active = employee and employee.status == Employee.Status.ACTIVE and employee.company_id == submission.company_id
-        if kind in (Kind.NEW, Kind.INCREASE) and own_active:
-            row.warnings.append("این شخص هم‌اکنون از طرف همین شرکت در سامانه بیمه است")
-        if kind in (Kind.DECREASE, Kind.EDIT) and not own_active and not found:
-            row.warnings.append("این شخص در سامانه به‌عنوان کارمند فعال این شرکت ثبت نشده است")
+        found, _ = _find_conflicts(row, submission)
         if not found:
             continue
         if has_errors:
@@ -280,10 +316,7 @@ def validate_submission(submission, user=None, notify_company=False):
                 Conflict(submission=submission, row=row, national_code=row.national_code, **f) for f in found
             )
 
-    SubmissionRow.objects.bulk_update(
-        rows, ["national_code", "first_name", "last_name", "father_name", "personnel_code", "iban",
-               "mobile", "errors", "warnings", "status", "employee"],
-    )
+    SubmissionRow.objects.bulk_update(rows, _SAVE_FIELDS)
     Conflict.objects.bulk_create(conflicts_to_create)
 
     _recount(submission)
@@ -291,6 +324,8 @@ def validate_submission(submission, user=None, notify_company=False):
         submission.status = Status.INVALID
     elif submission.conflict_rows:
         submission.status = Status.CONFLICT
+    elif kind == Kind.DECREASE and submission.dependent_rows and not submission.dependents_confirmed_at:
+        submission.status = Status.PENDING
     else:
         submission.status = Status.VALID
     submission.validated_at = timezone.now()
@@ -299,10 +334,11 @@ def validate_submission(submission, user=None, notify_company=False):
     log_event(
         AuditEvent.Action.VALIDATED,
         f"نتیجه اعتبارسنجی {submission.ref}: {submission.get_status_display()} — "
-        f"سالم {submission.valid_rows}، خطا {submission.error_rows}، تداخل {submission.conflict_rows}",
+        f"سالم {submission.valid_rows}، خطا {submission.error_rows}، تداخل {submission.conflict_rows}"
+        + (f"، فرعی {submission.dependent_rows}" if submission.dependent_rows else ""),
         user=user, company=submission.company, submission=submission,
-        meta={"result": submission.status, "valid": submission.valid_rows,
-              "errors": submission.error_rows, "conflicts": submission.conflict_rows},
+        meta={"result": submission.status, "valid": submission.valid_rows, "errors": submission.error_rows,
+              "conflicts": submission.conflict_rows, "dependents": submission.dependent_rows},
     )
     for c in conflicts_to_create:
         log_event(
@@ -318,6 +354,8 @@ def validate_submission(submission, user=None, notify_company=False):
 
 
 def build_error_text(submission):
+    if submission.parse_error:
+        return f"ساختار فایل: {submission.parse_error}"
     lines = []
     bad = submission.rows.filter(status=RowStatus.ERROR).order_by("row_number")
     for row in bad[:MAX_ERROR_LINES]:
@@ -345,6 +383,33 @@ def revalidate_dependents(submission, user=None):
 
 
 # ---------------------------------------------------------------------------
+# تایید موارد فرعی لیست کاهشی
+# ---------------------------------------------------------------------------
+def dependent_impact(submission):
+    """برای پاپ‌آپ: هر سطر فرعی و افرادی که با حذف آن بیمه‌شان پایان می‌یابد."""
+    out = []
+    for row in submission.rows.filter(status=RowStatus.OK, bs_kind="32").order_by("row_number"):
+        members = household_members(row)
+        main = next((m for m in members if m.national_code == row.household_code), None)
+        out.append({"row": row, "main": main, "members": [m for m in members if m.national_code != row.national_code]})
+    return out
+
+
+def confirm_dependents(submission, user=None):
+    if submission.status != Status.PENDING:
+        raise WorkflowError("این لیست منتظر تایید موارد فرعی نیست.")
+    submission.dependents_confirmed_at = timezone.now()
+    submission.dependents_confirmed_by = user if getattr(user, "is_authenticated", False) else None
+    submission.save(update_fields=["dependents_confirmed_at", "dependents_confirmed_by", "updated_at"])
+    log_event(AuditEvent.Action.DEPENDENTS_CONFIRMED,
+              f"حذف {submission.dependent_rows} مورد فرعی در {submission.ref} تایید شد "
+              f"(با حذف مورد فرعی، بیمه‌شده اصلی و سایر اعضای خانوار هم حذف می‌شوند).",
+              user=user, company=submission.company, submission=submission,
+              meta={"dependents": submission.dependent_rows})
+    return validate_submission(submission, user=user)
+
+
+# ---------------------------------------------------------------------------
 # رسیدگی به تداخل
 # ---------------------------------------------------------------------------
 @transaction.atomic
@@ -366,8 +431,12 @@ def resolve_conflict(conflict, action, user=None, note=""):
             )
         emp = conflict.employee
         if emp and emp.status == Employee.Status.ACTIVE and emp.company_id == conflict.other_company_id:
-            emp.status = Employee.Status.REMOVED
-            emp.save(update_fields=["status", "updated_at"])
+            emp.status = Employee.Status.ENDED
+            emp.ended_at = now
+            emp.ended_by = user
+            emp.end_reason = "انتقال به شرکت دیگر"
+            emp.end_note = f"برای ثبت در شرکت «{submission.company}» ({submission.ref}) آزاد شد."
+            emp.save()
         conflict.status = Conflict.Status.TRANSFERRED
         desc = (f"کد ملی {conflict.national_code} از شرکت «{conflict.other_company}» آزاد شد "
                 f"تا در لیست {submission.ref} شرکت «{submission.company}» ثبت شود.")
@@ -396,13 +465,13 @@ def resolve_conflict(conflict, action, user=None, note=""):
     validate_submission(submission, user=user)
     if conflict.other_submission_id and action == "transfer":
         other = Submission.objects.get(pk=conflict.other_submission_id)
-        if other.is_locking:
+        if other.is_locking and other.status != Status.SENT:
             validate_submission(other, user=user)
     return conflict
 
 
 # ---------------------------------------------------------------------------
-# ارسال به بیمه
+# ارسال به بیمه: همان فایل اصلی اکسل، بدون هیچ تغییری
 # ---------------------------------------------------------------------------
 def send_to_insurer(submission, insurer, user=None, extra_text=""):
     if not submission.can_send:
@@ -411,11 +480,16 @@ def send_to_insurer(submission, insurer, user=None, extra_text=""):
     if not contacts:
         raise WorkflowError(f"برای شرکت بیمه «{insurer}» هیچ گیرنده ایتای فعالی ثبت نشده است.")
 
-    rows = list(submission.rows.filter(status=RowStatus.OK))
     submission.insurer = insurer
-    file_bytes = build_output(submission, rows)
-    file_name = f"{submission.ref}-{submission.company.code}-{submission.kind}.xlsx"
+    with submission.excel_file.open("rb") as fh:
+        file_bytes = fh.read()
+    file_name = f"{submission.ref}-{submission.company.code}-{submission.kind}{os.path.splitext(submission.excel_file.name)[1]}"
     text = render_message(MessageTemplate.Key.TO_INSURER, submission)
+    excluded = list(submission.rows.filter(status=RowStatus.EXCLUDED).order_by("row_number"))
+    if excluded:
+        # فایل تغییر نمی‌کند؛ سطرهای کنار گذاشته فقط در متن پیام اعلام می‌شوند
+        text += "\n\nتوجه: این سطرهای فایل به‌دلیل تداخل کنار گذاشته شده‌اند و نباید بیمه شوند:\n" + "\n".join(
+            f"• سطر {r.row_number}: {r.full_name} ({r.national_code})" for r in excluded)
     if extra_text.strip():
         text = f"{text}\n\n{extra_text.strip()}"
 
@@ -424,57 +498,19 @@ def send_to_insurer(submission, insurer, user=None, extra_text=""):
     if all(log.status == log.Status.FAILED for log in logs):
         raise WorkflowError("ارسال به هیچ‌یک از گیرندگان شرکت بیمه موفق نبود. جزئیات در بخش پیام‌ها ثبت شد.")
 
-    with transaction.atomic():
-        submission.sent_file.save(file_name, ContentFile(file_bytes), save=False)
-        submission.status = Status.SENT
-        submission.sent_at = timezone.now()
-        submission.save()
-        log_event(AuditEvent.Action.SENT_TO_INSURER,
-                  f"لیست {submission.ref} ({len(rows)} نفر) برای بیمه «{insurer}» ارسال شد.",
-                  user=user, company=submission.company, insurer=insurer, submission=submission,
-                  meta={"rows": len(rows), "file": file_name})
-        _apply_to_employees(submission, rows, user)
+    submission.status = Status.SENT
+    submission.sent_at = timezone.now()
+    submission.save()
+    log_event(AuditEvent.Action.SENT_TO_INSURER,
+              f"{submission.get_kind_display()} {submission.ref} ({submission.valid_rows} نفر) "
+              f"با فایل اصلی و بدون تغییر برای بیمه «{insurer}» ارسال شد.",
+              user=user, company=submission.company, insurer=insurer, submission=submission,
+              meta={"rows": submission.valid_rows, "file": file_name})
 
     notify(company_contacts(submission.company), render_message(MessageTemplate.Key.FORWARDED, submission),
            template_key=MessageTemplate.Key.FORWARDED, company=submission.company, insurer=insurer,
            submission=submission, user=user)
-    revalidate_dependents(submission, user)
     return submission
-
-
-def _apply_to_employees(submission, rows, user):
-    created = updated = removed = 0
-    fields = ["first_name", "last_name", "father_name", "personnel_code", "iban", "birth_date", "mobile"]
-    for row in rows:
-        emp = Employee.objects.filter(national_code=row.national_code).first()
-        if submission.kind == Kind.DECREASE:
-            if emp is None:
-                emp = Employee(national_code=row.national_code, company=submission.company)
-                created += 1
-            for f in fields:
-                if getattr(row, f) and not getattr(emp, f):
-                    setattr(emp, f, getattr(row, f))
-            emp.status = Employee.Status.REMOVED
-            removed += 1
-        else:
-            if emp is None:
-                emp = Employee(national_code=row.national_code)
-                created += 1
-            else:
-                updated += 1
-            for f in fields:
-                if getattr(row, f):
-                    setattr(emp, f, getattr(row, f))
-            emp.company = submission.company
-            emp.status = Employee.Status.ACTIVE
-        emp.last_submission = submission
-        emp.save()
-        row.employee = emp
-    SubmissionRow.objects.bulk_update(rows, ["employee"])
-    log_event(AuditEvent.Action.EMPLOYEES_APPLIED,
-              f"اعمال لیست {submission.ref} روی کارکنان: جدید {created}، به‌روزرسانی {updated}، حذف {removed}",
-              user=user, company=submission.company, submission=submission,
-              meta={"created": created, "updated": updated, "removed": removed})
 
 
 @transaction.atomic

@@ -1,0 +1,57 @@
+{% extends "insurance/base.html" %}{% load insurance_tags %}
+{% block title %}اعمال {{ sub.ref }}{% endblock %}
+{% block heading %}{% if sub.kind == 'increase' %}ثبت بیمه‌شدگان{% else %}پایان بیمه{% endif %} — <span class="mono">{{ sub.ref }}</span>{% endblock %}
+{% block crumbs %}<a href="{% url 'insurance:coverage_home' %}">الحاقیه و ثبت بیمه</a> / تایید اعمال{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>{% if sub.kind == 'increase' %}ثبت همه افراد لیست افزایشی{% else %}پایان بیمه افراد لیست کاهشی{% endif %}
+    <small><a class="mono" href="{% url 'insurance:submission_detail' sub.pk %}">{{ sub.ref }}</a> · {{ sub.company }} · {% badge sub.status sub.get_status_display %}</small></h1>
+</div>
+
+{% if not sub.can_apply %}
+  <div class="alert alert--warning">{% icon 'warning' %}<span>این لیست در وضعیت «{{ sub.get_status_display }}» است و قابل اعمال نیست.</span></div>
+{% endif %}
+
+{% if sub.kind == 'increase' %}
+  <section class="card">
+    <div class="card__head"><div class="card__title">{% icon 'user_tick' %} {{ rows|length }} نفر بیمه‌شده ثبت می‌شوند</div></div>
+    <div class="table-wrap"><table class="table">
+      <thead><tr><th>سطر</th><th>کد ملی</th><th>نام</th><th>اصلی/فرعی</th><th>نسبت</th><th>وضعیت فعلی</th><th></th></tr></thead>
+      <tbody>{% for r in rows %}
+        <tr><td class="num muted">{{ r.row_number }}</td><td class="mono">{{ r.national_code }}</td><td class="strong">{{ r.full_name }}</td>
+          <td>{% code 'BSKind' r.bs_kind %}</td><td>{% if r.bs_kind == '32' %}{% code 'Nesbat' r.relation %}{% else %}—{% endif %}</td>
+          <td>{% if r.employee %}{% badge r.employee.status r.employee.get_status_display %}{% else %}<span class="faint">جدید</span>{% endif %}</td>
+          <td>{% include "insurance/partials/details_pop.html" with data=r.data %}</td></tr>
+      {% endfor %}</tbody></table></div>
+    {% if sub.can_apply %}
+    <form class="card__foot" method="post" data-confirm="همه {{ rows|length }} نفر این لیست بیمه‌شده ثبت شوند؟">{% csrf_token %}
+      <a class="btn" href="{% url 'insurance:coverage_home' %}">انصراف</a>
+      <button class="btn btn--primary">{% icon 'tick' 18 %} تایید و ثبت بیمه</button>
+    </form>{% endif %}
+  </section>
+{% else %}
+  {% if blocked %}
+    <div class="alert alert--error">{% icon 'health' %}<span><strong>اعمال ممکن نیست:</strong>{% for b in blocked %}<br>• {{ b }}{% endfor %}</span></div>
+  {% endif %}
+  <div class="alert alert--info">{% icon 'info' %}<span>با حذف مورد فرعی، بیمه‌شده اصلی هم حذف می‌شود و با حذف بیمه‌شده اصلی، افراد فرعی خانوارش هم حذف می‌شوند. دلیل پایان بیمه از ستون BsAddKind (مثلا «ترک کار») ثبت می‌شود.</span></div>
+  <section class="card">
+    <div class="card__head"><div class="card__title">{% icon 'user_remove' %} بیمه {{ plan|length }} نفر پایان می‌یابد</div></div>
+    {% if plan %}
+    <div class="table-wrap"><table class="table">
+      <thead><tr><th>کد ملی</th><th>نام</th><th>اصلی/فرعی</th><th>شرکت</th><th>دلیل</th><th>علت حضور</th><th>استفاده از بیمه</th></tr></thead>
+      <tbody>{% for p in plan %}
+        <tr class="{% if p.emp.used_insurance %}row-error{% endif %}"><td class="mono">{{ p.emp.national_code }}</td><td class="strong">{{ p.emp.full_name }}</td>
+          <td>{% code 'BSKind' p.emp.bs_kind %}</td><td>{{ p.emp.company|default:"—" }}</td><td>{% code 'BsAddKind' p.row.add_kind %}</td>
+          <td>{% if p.direct %}سطر {{ p.row.row_number }} لیست{% else %}<span class="w">عضو خانوار {{ p.row.full_name }} (سطر {{ p.row.row_number }})</span>{% endif %}</td>
+          <td>{% if p.emp.used_insurance %}<span class="badge badge--danger">استفاده کرده</span>{% else %}—{% endif %}</td></tr>
+      {% endfor %}</tbody></table></div>
+    {% else %}{% include "insurance/partials/empty.html" with title="هیچ‌کدام از افراد این لیست در فهرست بیمه‌شدگان فعال نیستند" %}{% endif %}
+    {% if missing %}<div class="card__body muted" style="font-size:13px">این افراد لیست در فهرست بیمه‌شدگان فعال نبودند و تغییری نمی‌کنند: {% for r in missing %}{{ r.full_name }} ({{ r.national_code }}){% if not forloop.last %}، {% endif %}{% endfor %}</div>{% endif %}
+    {% if sub.can_apply and not blocked %}
+    <form class="card__foot" method="post" data-confirm="بیمه {{ plan|length }} نفر پایان یابد؟ این افراد به «بیمه‌های پایان‌یافته» منتقل می‌شوند.">{% csrf_token %}
+      <a class="btn" href="{% url 'insurance:coverage_home' %}">انصراف</a>
+      <button class="btn btn--danger">{% icon 'user_remove' 18 %} تایید پایان بیمه</button>
+    </form>{% endif %}
+  </section>
+{% endif %}
+{% endblock %}

@@ -76,3 +76,38 @@ def is_valid_personnel_code(code: str) -> bool:
 
 def has_digit(text: str) -> bool:
     return any(ch.isdigit() for ch in text)
+
+
+# ---------------------------------------------------------------------------
+# قالب جدید اکسل
+# ---------------------------------------------------------------------------
+def is_valid_mobile_input(value: str) -> bool:
+    """موبایل در اکسل: هم 09xxxxxxxxx و هم +989xxxxxxxxx (یا 989xxxxxxxxx) پذیرفته می‌شود."""
+    raw = re.sub(r"[\s\-]", "", to_text(value))
+    return bool(re.fullmatch(r"(?:09|\+989|989|00989)\d{9}", raw))
+
+
+def normalize_code(value) -> str:
+    """مقدار ستون‌های کدی: «26.0» → «26»، فاصله‌های اضافه حذف."""
+    return re.sub(r"\s+", " ", to_text(value))
+
+
+def parse_jalali_date(value):
+    """
+    «1405/09/01»، «1405-9-1»، «14050901» → (1405, 9, 1) یا None.
+    تاریخ باید یک تاریخ شمسی واقعی باشد.
+    """
+    import jdatetime
+
+    text = to_text(value)
+    if not text:
+        return None
+    m = re.fullmatch(r"(\d{4})[/\-.](\d{1,2})[/\-.](\d{1,2})", text) or re.fullmatch(r"(\d{4})(\d{2})(\d{2})", text)
+    if not m:
+        return None
+    y, mo, d = (int(x) for x in m.groups())
+    try:
+        jdatetime.date(y, mo, d)
+    except ValueError:
+        return None
+    return y, mo, d

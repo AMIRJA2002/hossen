@@ -1,0 +1,9 @@
+{% load insurance_tags %}{% details_of data as details %}<span class="pop">
+  <button type="button" class="btn btn--ghost pop__btn">{% icon 'eye' 15 %} ریز جزئیات</button>
+  <span class="pop__body" role="tooltip">
+    <span class="pop__title">{{ title|default:"همه ستون‌های این سطر در اکسل" }}</span>
+    {% if details %}<dl class="kv kv--sm">{% for col, label, value in details %}<dt>{{ label }} <span class="mono faint">{{ col }}</span></dt><dd>{{ value }}</dd>{% endfor %}</dl>
+    {% else %}<span class="muted">مقداری ثبت نشده است.</span>{% endif %}
+    {% if errors %}<div class="cell-notes" style="margin-top:10px">{% for e in errors %}<span class="e">● {{ e }}</span>{% endfor %}</div>{% endif %}
+  </span>
+</span>

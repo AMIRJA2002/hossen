@@ -52,8 +52,11 @@ _TONES = {
     "open": "warning", "transferred": "success", "rejected": "muted",
     # Message
     "failed": "danger", "simulated": "info",
+    "pending": "warning", "applied": "success",
     # Employee
-    "active": "success", "removed": "muted",
+    "active": "success", "ended": "muted",
+    # Endorsement
+    "draft": "info", "discarded": "muted", "matched": "success", "not_insured": "danger", "extra": "warning",
 }
 
 
@@ -78,3 +81,32 @@ def qs(context, **kwargs):
 def nav_active(context, *prefixes):
     path = context["request"].resolver_match.url_name or ""
     return "is-active" if any(path.startswith(p) for p in prefixes) else ""
+
+
+# ---------------------------------------------------------------------------
+# نمایش کدهای اکسل: «26 (مرد)» و ریز جزئیات همه ستون‌ها
+# ---------------------------------------------------------------------------
+def _titles(context):
+    from ..services.rules import all_code_titles
+    cache = context.render_context.get("_code_titles")
+    if cache is None:
+        cache = context.render_context["_code_titles"] = all_code_titles()
+    return cache
+
+
+@register.simple_tag(takes_context=True)
+def code(context, column, value):
+    from ..services.rules import decode
+    text = decode(column, value or "", _titles(context))
+    return format_html('<span class="code-val">{}</span>', text or "—")
+
+
+@register.simple_tag(takes_context=True)
+def details_of(context, data):
+    """[(ستون، عنوان فارسی، مقدار خوانا)] برای ستون‌های پرشده یک سطر"""
+    from ..services.excel_format import COLUMNS
+    from ..services.rules import decode
+    from ..services.validators import to_text
+    titles = _titles(context)
+    data = data or {}
+    return [(col, label, decode(col, data.get(col, ""), titles)) for col, label in COLUMNS if to_text(data.get(col))]

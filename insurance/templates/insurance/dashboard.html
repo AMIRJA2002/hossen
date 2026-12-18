@@ -5,19 +5,19 @@
 <div class="page-head">
   <h1>سلام {{ user.first_name|default:user.get_username }} 👋<small>وضعیت کلی لیست‌های بیمه شرکت‌های پیمانکار</small></h1>
   <div class="page-head__actions">
-    <a class="btn btn--ghost" href="{% url 'insurance:sample_template' %}">{% icon 'download' 18 %} اکسل نمونه</a>
+    <a class="btn btn--ghost" href="{% url 'insurance:coverage_home' %}">{% icon 'doc_upload' 18 %} الحاقیه بیمه</a>
     <a class="btn btn--primary" href="{% url 'insurance:submission_upload' %}">{% icon 'upload' 18 %} بارگذاری لیست جدید</a>
   </div>
 </div>
 
 <div class="grid grid--stats" style="margin-bottom:20px">
   <a class="card stat" href="{% url 'insurance:employee_list' %}?status=active">
-    <div class="stat__head">کارکنان بیمه‌شده <span class="stat__icon stat__icon--primary">{% icon 'users' 22 %}</span></div>
+    <div class="stat__head">بیمه‌شدگان <span class="stat__icon stat__icon--primary">{% icon 'user_tick' 22 %}</span></div>
     <div class="stat__value">{{ stats.employees|intcomma }}</div>
-    <div class="stat__foot">{% icon 'building' 15 %} از {{ stats.companies }} شرکت فعال</div>
+    <div class="stat__foot">{% icon 'user_remove' 15 %} {{ stats.ended }} بیمه پایان‌یافته · {{ stats.companies }} شرکت فعال</div>
   </a>
   <a class="card stat" href="{% url 'insurance:submission_list' %}?status=valid">
-    <div class="stat__head">در انتظار ارسال <span class="stat__icon stat__icon--info">{% icon 'send' 22 %}</span></div>
+    <div class="stat__head">در انتظار اقدام <span class="stat__icon stat__icon--info">{% icon 'send' 22 %}</span></div>
     <div class="stat__value">{{ stats.pending }}</div>
     <div class="stat__foot">{% icon 'task' 15 %} از {{ stats.total }} لیست بارگذاری شده</div>
   </a>
@@ -29,7 +29,7 @@
   <a class="card stat" href="{% url 'insurance:submission_list' %}?status=sent">
     <div class="stat__head">ارسال شده به بیمه <span class="stat__icon stat__icon--success">{% icon 'tick' 22 %}</span></div>
     <div class="stat__value">{{ stats.sent }}</div>
-    <div class="stat__foot">{% icon 'close' 15 %} {{ stats.invalid }} لیست رد شده · {{ stats.messages }} پیام ایتا</div>
+    <div class="stat__foot">{% icon 'doc_upload' 15 %} {{ stats.endorsements }} الحاقیه منتظر تایید · {{ stats.invalid }} رد شده</div>
   </a>
 </div>
 

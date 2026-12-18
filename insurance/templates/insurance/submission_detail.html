@@ -5,12 +5,13 @@
 {% block content %}
 <div class="page-head">
   <h1><span class="mono" style="font-size:22px">{{ sub.ref }}</span> {% badge sub.status sub.get_status_display %}
-    <small>{{ sub.get_kind_display }} · <a href="{% url 'insurance:company_detail' sub.company_id %}">{{ sub.company }}</a> · بارگذاری در {{ sub.created_at|jdate }} توسط {{ sub.uploaded_by.get_username|default:"—" }}</small></h1>
+    <small>{{ sub.get_kind_display }} · ماه <span class="num">{{ sub.period|default:"—" }}</span> · <a href="{% url 'insurance:company_detail' sub.company_id %}">{{ sub.company }}</a> · بارگذاری در {{ sub.created_at|jdate }} توسط {{ sub.uploaded_by.get_username|default:"—" }}</small></h1>
   <div class="page-head__actions">
     <a class="btn" href="{% url 'insurance:submission_file' sub.pk 'excel' %}">{% icon 'excel' 18 %} اکسل اصلی</a>
     <a class="btn" href="{% url 'insurance:submission_file' sub.pk 'letter' %}" target="_blank">{% icon 'pdf' 18 %} نامه پیوست</a>
-    {% if sub.sent_file %}<a class="btn" href="{% url 'insurance:submission_file' sub.pk 'sent' %}">{% icon 'download' 18 %} فایل ارسالی به بیمه</a>{% endif %}
-    {% if sub.is_locking or sub.status == 'invalid' %}
+    {% if sub.status == 'pending' %}<button class="btn btn--primary" data-open-dialog="dep-dialog">{% icon 'tick' 18 %} تایید موارد فرعی</button>{% endif %}
+    {% if sub.can_apply %}<a class="btn {% if sub.status == 'sent' %}btn--primary{% endif %}" href="{% url 'insurance:apply_list' sub.pk %}">{% if sub.kind == 'increase' %}{% icon 'user_tick' 18 %} ثبت مستقیم بیمه‌شدگان{% else %}{% icon 'user_remove' 18 %} پایان بیمه افراد{% endif %}</a>{% endif %}
+    {% if sub.is_locking and sub.status != 'sent' or sub.status == 'invalid' %}
       <form method="post" action="{% url 'insurance:submission_action' sub.pk 'revalidate' %}">{% csrf_token %}<button class="btn btn--ghost">{% icon 'refresh' 18 %} بررسی مجدد</button></form>
     {% endif %}
     {% if sub.can_cancel %}
@@ -24,8 +25,9 @@
   <div class="steps">
     <div class="step is-done"><span class="step__dot">{% icon 'upload' 16 %}</span> دریافت فایل و نامه</div>
     <div class="step {% if sub.status == 'invalid' %}is-bad{% elif sub.status == 'received' %}is-current{% else %}is-done{% endif %}"><span class="step__dot">{% icon 'tick' 16 %}</span> اعتبارسنجی</div>
-    <div class="step {% if sub.status == 'conflict' %}is-warn{% elif sub.status in 'valid sent' %}is-done{% endif %}"><span class="step__dot">{% icon 'swap' 16 %}</span> کنترل تداخل</div>
-    <div class="step {% if sub.status == 'valid' %}is-current{% elif sub.status == 'sent' %}is-done{% endif %}"><span class="step__dot">{% icon 'send' 16 %}</span> ارسال به بیمه</div>
+    <div class="step {% if sub.status == 'conflict' %}is-warn{% elif sub.status == 'pending' %}is-warn{% elif sub.status == 'valid' or sub.status == 'sent' or sub.status == 'applied' %}is-done{% endif %}"><span class="step__dot">{% icon 'swap' 16 %}</span> {% if sub.kind == 'decrease' %}تداخل و موارد فرعی{% else %}کنترل تداخل{% endif %}</div>
+    <div class="step {% if sub.status == 'valid' %}is-current{% elif sub.status == 'sent' or sub.status == 'applied' %}is-done{% endif %}"><span class="step__dot">{% icon 'send' 16 %}</span> ارسال به بیمه</div>
+    <div class="step {% if sub.status == 'sent' %}is-current{% elif sub.status == 'applied' %}is-done{% endif %}"><span class="step__dot">{% if sub.kind == 'increase' %}{% icon 'user_tick' 16 %}{% else %}{% icon 'user_remove' 16 %}{% endif %}</span> {% if sub.kind == 'increase' %}الحاقیه / ثبت بیمه{% else %}پایان بیمه{% endif %}</div>
   </div>
   <div class="metrics" style="border-top:1px solid var(--ds-border-soft)">
     <div class="metric"><div class="metric__label">کل سطرها</div><div class="metric__value">{{ sub.total_rows }}</div></div>
@@ -33,6 +35,7 @@
     <div class="metric"><div class="metric__label">خطادار</div><div class="metric__value" style="color:var(--acc-danger)">{{ sub.error_rows }}</div></div>
     <div class="metric"><div class="metric__label">تداخل</div><div class="metric__value" style="color:var(--acc-warning)">{{ sub.conflict_rows }}</div></div>
     <div class="metric"><div class="metric__label">کنار گذاشته</div><div class="metric__value muted">{{ sub.excluded_rows }}</div></div>
+    {% if sub.kind == 'decrease' %}<div class="metric"><div class="metric__label">مورد فرعی</div><div class="metric__value" style="color:var(--acc-warning)">{{ sub.dependent_rows }}</div></div>{% endif %}
   </div>
 </section>
 
@@ -55,15 +58,48 @@
   </span></div>
 {% endif %}
 
+{% if sub.status == 'pending' %}
+  <div class="alert alert--warning">{% icon 'warning' %}<span>
+    <strong>در این اکسل کاهشی {{ sub.dependent_rows }} مورد فرعی یافت شد.</strong> لیست قبل از تایید شما قبول نمی‌شود.
+    <button class="btn btn--sm" data-open-dialog="dep-dialog" style="margin-inline-start:8px">مشاهده و تصمیم</button>
+  </span></div>
+  <dialog class="modal modal--wide" id="dep-dialog" {% if not request.GET.review %}data-autoopen{% endif %}>
+    <div class="modal__head"><span class="modal__icon">{% icon 'danger' 22 %}</span>
+      <div><div class="modal__title">در اکسل کاهشی مورد نظر مورد فرعی یافت شد</div>
+        <div class="muted" style="font-size:13px">{{ sub.ref }} · {{ sub.company }} · {{ sub.dependent_rows }} مورد فرعی</div></div></div>
+    <div class="modal__body">
+      <div class="rule-box"><strong>قانون:</strong> در طی مدت بیمه، حین سال نمی‌شود مورد فرعی از لیست حذف شود. اگر مورد فرعی حذف شود، مورد اصلی هم حذف می‌شود.</div>
+      <ul class="impact">
+        {% for it in impact %}
+          <li><strong>سطر {{ it.row.row_number }}: {{ it.row.full_name }}</strong> — کد ملی <bdi class="mono">{{ it.row.national_code }}</bdi> — نسبت: {% code 'Nesbat' it.row.relation %}
+            <span class="faint">بیمه‌شده اصلی: {% if it.main %}{{ it.main.full_name }} (<bdi>{{ it.main.national_code }}</bdi>){% else %}<span class="mono">{{ it.row.household_code }}</span> (در فهرست بیمه‌شدگان فعال نیست){% endif %}
+            {% if it.members %} — با اعمال این لیست بیمه این افراد هم پایان می‌یابد: {% for m in it.members %}{{ m.full_name }} (<bdi>{{ m.national_code }}</bdi>){% if not forloop.last %}، {% endif %}{% endfor %}{% endif %}</span></li>
+        {% endfor %}
+      </ul>
+    </div>
+    <div class="modal__foot">
+      <form method="post" action="{% url 'insurance:submission_action' sub.pk 'confirm_dependents' %}">{% csrf_token %}<button class="btn btn--primary">{% icon 'tick' 18 %} تایید</button></form>
+      <a class="btn" href="?rows=dependent&review=1#rows">{% icon 'eye' 18 %} بازبینی اکسل</a>
+      <form method="post" action="{% url 'insurance:submission_action' sub.pk 'cancel' %}">{% csrf_token %}<input type="hidden" name="note" value="لغو در مرحله تایید موارد فرعی"><button class="btn btn--danger">{% icon 'close' 18 %} لغو</button></form>
+    </div>
+  </dialog>
+{% endif %}
+
+{% if sub.status == 'applied' %}
+  <div class="alert alert--success">{% icon 'tick' %}<span>این لیست در {{ sub.applied_at|jdate }} اعمال شد: {{ sub.applied_note }}{% for e in endorsements %} — <a href="{% url 'insurance:endorsement_detail' e.pk %}" class="mono">{{ e.ref }}</a>{% endfor %}</span></div>
+{% elif sub.status == 'sent' and sub.kind == 'increase' %}
+  <div class="alert alert--info">{% icon 'info' %}<span>لیست برای بیمه ارسال شده؛ افراد وقتی «بیمه‌شده» ثبت می‌شوند که اکسل الحاقیه بیمه در بخش <a href="{% url 'insurance:coverage_home' %}">الحاقیه و ثبت بیمه</a> بارگذاری و با این لیست مقایسه شود.</span></div>
+{% endif %}
+
 {% if sub.can_send %}
 <section class="card" style="margin-bottom:20px;border-color:#cfcff7">
-  <div class="card__head"><div class="card__title">{% icon 'send' %} ارسال به شرکت بیمه</div><span class="muted">{{ sub.valid_rows }} نفر در فایل خروجی قرار می‌گیرند</span></div>
-  <form method="post" action="{% url 'insurance:submission_action' sub.pk 'send' %}" data-confirm="لیست برای شرکت بیمه در ایتا ارسال و روی کارکنان اعمال شود؟">{% csrf_token %}
+  <div class="card__head"><div class="card__title">{% icon 'send' %} ارسال به شرکت بیمه</div><span class="muted">فایل اصلی اکسل بدون هیچ تغییری ارسال می‌شود ({{ sub.valid_rows }} نفر)</span></div>
+  <form method="post" action="{% url 'insurance:submission_action' sub.pk 'send' %}" data-confirm="فایل اصلی این لیست برای شرکت بیمه در ایتا ارسال شود؟">{% csrf_token %}
     <div class="card__body form-grid">
       {% include "insurance/partials/field.html" with field=send_form.insurer %}
       {% include "insurance/partials/field.html" with field=send_form.extra_text %}
     </div>
-    <div class="card__foot"><button class="btn btn--primary">{% icon 'send' 18 %} ارسال اکسل تاییدشده به بیمه</button></div>
+    <div class="card__foot"><button class="btn btn--primary">{% icon 'send' 18 %} ارسال فایل به بیمه</button></div>
   </form>
 </section>
 {% endif %}
@@ -81,24 +117,28 @@
     <div class="filters">
       <a class="btn btn--sm {% if not row_filter %}btn--primary{% endif %}" href="?#rows">همه</a>
       {% for k, l in row_statuses %}<a class="btn btn--sm {% if row_filter == k %}btn--primary{% endif %}" href="?rows={{ k }}#rows">{{ l }}</a>{% endfor %}
+      <a class="btn btn--sm {% if row_filter == 'dependent' %}btn--primary{% endif %}" href="?rows=dependent{% if request.GET.review %}&review=1{% endif %}#rows">موارد فرعی</a>
     </div>
     {% if rows.object_list %}
     <div class="table-wrap"><table class="table">
-      <thead><tr><th>سطر</th><th>کد ملی</th><th>نام و نام خانوادگی</th><th>کد پرسنلی</th><th>شبا</th><th>موبایل</th><th>وضعیت</th><th>توضیحات</th></tr></thead>
+      <thead><tr><th>سطر</th><th></th><th>کد ملی</th><th>نام و نام خانوادگی</th><th>اصلی/فرعی</th><th>نسبت</th><th>جنسیت</th><th>شروع پوشش</th><th>دلیل الحاقیه</th><th>وضعیت</th><th>توضیحات</th></tr></thead>
       <tbody>
       {% for r in rows %}
         <tr class="row-{{ r.status }}">
           <td class="num muted">{{ r.row_number }}</td>
+          <td>{% include "insurance/partials/details_pop.html" with data=r.data %}</td>
           <td class="mono">{{ r.national_code|default:"—" }}</td>
           <td class="strong">{{ r.full_name|default:"—" }}</td>
-          <td class="num">{{ r.personnel_code|default:"—" }}</td>
-          <td class="mono">{{ r.iban|default:"—" }}</td>
-          <td class="mono">{{ r.mobile|default:"—" }}</td>
+          <td>{% if r.bs_kind %}{% code 'BSKind' r.bs_kind %}{% else %}—{% endif %}</td>
+          <td>{% if r.bs_kind == '32' %}{% code 'Nesbat' r.relation %}{% else %}<span class="faint">—</span>{% endif %}</td>
+          <td>{% if r.gender %}{% code 'Jens' r.gender %}{% else %}—{% endif %}</td>
+          <td class="num">{{ r.begin_date|default:"—" }}</td>
+          <td>{% if r.add_kind %}{% code 'BsAddKind' r.add_kind %}{% else %}—{% endif %}</td>
           <td>{% badge r.status r.get_status_display %}</td>
           <td><div class="cell-notes">
             {% for e in r.errors %}<span class="e">● {{ e }}</span>{% endfor %}
             {% for w in r.warnings %}<span class="w">▲ {{ w }}</span>{% endfor %}
-            {% if r.employee and r.employee.company %}<span class="faint">فعلی: {{ r.employee.company }} ({{ r.employee.get_status_display }})</span>{% endif %}
+            {% if r.employee and r.employee.company %}<span class="faint">فعلی: {{ r.employee.company }} ({{ r.employee.get_status_display }}){% if r.employee.used_insurance %} · از بیمه استفاده کرده{% endif %}</span>{% endif %}
           </div></td>
         </tr>
       {% endfor %}
@@ -125,6 +165,7 @@
       <dl class="kv">
         <dt>شرکت</dt><dd>{{ sub.company }} <span class="mono faint">({{ sub.company.code }})</span></dd>
         <dt>نوع لیست</dt><dd>{{ sub.get_kind_display }}</dd>
+        <dt>ماه</dt><dd class="num">{{ sub.period|default:"—" }}</dd>
         <dt>شماره نامه</dt><dd>{{ sub.letter_number|default:"—" }}</dd>
         <dt>توضیحات</dt><dd>{{ sub.description|default:"—"|linebreaksbr }}</dd>
         <dt>فایل اکسل</dt><dd class="mono">{{ sub.excel_file.name }}</dd>
@@ -132,6 +173,8 @@
         <dt>آخرین اعتبارسنجی</dt><dd class="num">{{ sub.validated_at|jdate }}</dd>
         <dt>شرکت بیمه</dt><dd>{{ sub.insurer|default:"—" }}</dd>
         <dt>زمان ارسال به بیمه</dt><dd class="num">{{ sub.sent_at|jdate }}</dd>
+        {% if sub.dependents_confirmed_at %}<dt>تایید موارد فرعی</dt><dd>{{ sub.dependents_confirmed_at|jdate }} توسط {{ sub.dependents_confirmed_by.get_username|default:"—" }}</dd>{% endif %}
+        <dt>اعمال</dt><dd>{% if sub.applied_at %}{{ sub.applied_at|jdate }} — {{ sub.applied_note }}{% else %}—{% endif %}</dd>
       </dl>
     </div>
   </section>

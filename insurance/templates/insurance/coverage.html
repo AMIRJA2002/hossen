@@ -1,0 +1,108 @@
+{% extends "insurance/base.html" %}{% load insurance_tags %}
+{% block title %}الحاقیه و ثبت بیمه{% endblock %}
+{% block heading %}الحاقیه و ثبت بیمه{% endblock %}
+{% block crumbs %}بیمه‌شدگان / الحاقیه و ثبت بیمه{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>الحاقیه بیمه و ثبت بیمه‌شدگان<small>ارسال لیست به بیمه کسی را بیمه‌شده نمی‌کند؛ اینجا جواب بیمه (الحاقیه) ثبت می‌شود</small></h1>
+  <div class="page-head__actions">
+    <a class="btn btn--ghost" href="{% url 'insurance:not_insured_list' %}">{% icon 'shield_cross' 18 %} بیمه نشده‌ها</a>
+    <a class="btn btn--ghost" href="{% url 'insurance:ended_list' %}">{% icon 'user_remove' 18 %} بیمه‌های پایان‌یافته</a>
+  </div>
+</div>
+
+<div class="grid grid--stats" style="margin-bottom:20px">
+  <a class="card stat" href="{% url 'insurance:employee_list' %}?status=active"><div class="stat__head">بیمه‌شده فعال <span class="stat__icon stat__icon--success">{% icon 'user_tick' 22 %}</span></div><div class="stat__value">{{ stats.active }}</div></a>
+  <div class="card stat"><div class="stat__head">لیست افزایشی منتظر الحاقیه <span class="stat__icon stat__icon--info">{% icon 'clock' 22 %}</span></div><div class="stat__value">{{ stats.waiting }}</div></div>
+  <a class="card stat" href="{% url 'insurance:not_insured_list' %}"><div class="stat__head">بیمه نشده <span class="stat__icon stat__icon--danger">{% icon 'shield_cross' 22 %}</span></div><div class="stat__value">{{ stats.not_insured }}</div></a>
+  <a class="card stat" href="{% url 'insurance:ended_list' %}"><div class="stat__head">بیمه پایان‌یافته <span class="stat__icon stat__icon--warning">{% icon 'user_remove' 22 %}</span></div><div class="stat__value">{{ stats.ended }}</div></a>
+</div>
+
+{# ۱) اکسل الحاقیه #}
+<form class="card" method="post" enctype="multipart/form-data" id="endorsement" style="margin-bottom:20px">{% csrf_token %}
+  <input type="hidden" name="form" value="endorsement">
+  <div class="card__head"><div class="card__title">{% icon 'doc_upload' %} ۱. بارگذاری اکسل الحاقیه (جواب بیمه)</div>
+    <span class="muted" style="font-size:13px">مقایسه بر اساس ستون مشترک کد ملی (CodeMelli)</span></div>
+  <div class="card__body">
+    {% if endo_form.non_field_errors %}<div class="alert alert--error">{% icon 'close' %}<span>{{ endo_form.non_field_errors|join:" " }}</span></div>{% endif %}
+    <div class="cover-grid">
+      <div class="stack" style="gap:14px">
+        <div class="field">
+          <span class="field__label">{{ endo_form.file.label }} <span class="req">*</span></span>
+          <label class="drop">{{ endo_form.file }}
+            <span class="drop__icon">{% icon 'excel' 26 %}</span>
+            <span class="drop__title">فایل xlsx جواب بیمه را انتخاب کنید</span>
+            <span class="field__help">باید ستون CodeMelli (یا «کد ملی») داشته باشد</span>
+            <span class="drop__name"></span></label>
+          {% for e in endo_form.file.errors %}<span class="field__error">{{ e }}</span>{% endfor %}
+        </div>
+        <div class="form-grid">
+          {% include "insurance/partials/field.html" with field=endo_form.insurer %}
+          {% include "insurance/partials/field.html" with field=endo_form.number %}
+          {% include "insurance/partials/field.html" with field=endo_form.note cls="span-2" %}
+        </div>
+      </div>
+      <div class="field">
+        <span class="field__label">{{ endo_form.submissions.label }} <span class="req">*</span></span>
+        {% include "insurance/partials/list_picker.html" with items=increase_lists name="submissions" selected=selected_subs empty_text="لیست افزایشی تاییدشده یا ارسال‌شده‌ای نیست." %}
+        {% for e in endo_form.submissions.errors %}<span class="field__error">{{ e }}</span>{% endfor %}
+        <span class="field__help">همه افراد اصلی و فرعی لیست‌های انتخابی با الحاقیه مقایسه می‌شوند: هر کس در الحاقیه باشد بیمه‌شده ثبت می‌شود، بقیه در «بیمه نشده‌ها» گزارش می‌شوند. قبل از اعمال، نتیجه را می‌بینید.</span>
+      </div>
+    </div>
+  </div>
+  <div class="card__foot"><button class="btn btn--primary">{% icon 'swap' 18 %} مقایسه و پیش‌نمایش</button></div>
+</form>
+
+<div class="cover-grid" style="margin-bottom:20px">
+  {# ۲) اعمال مستقیم لیست افزایشی #}
+  <form class="card" method="post" id="increase">{% csrf_token %}
+    <input type="hidden" name="form" value="increase">
+    <div class="card__head"><div class="card__title">{% icon 'user_tick' %} ۲. اعمال کامل یک اکسل افزایشی</div></div>
+    <div class="card__body">
+      <p class="muted" style="margin:0 0 12px;font-size:13px">همه کارمندان داخل لیست انتخابی (بدون نیاز به الحاقیه) بیمه‌شده ثبت می‌شوند. قبل از اعمال، صفحه تایید نمایش داده می‌شود.</p>
+      {% include "insurance/partials/list_picker.html" with items=inc_form.fields.submission.queryset name="inc-submission" type="radio" %}
+      {% for e in inc_form.submission.errors %}<span class="field__error">{{ e }}</span>{% endfor %}
+    </div>
+    <div class="card__foot"><button class="btn">{% icon 'arrow_left' 18 %} ادامه</button></div>
+  </form>
+
+  {# ۳) اعمال لیست کاهشی #}
+  <form class="card" method="post" id="decrease">{% csrf_token %}
+    <input type="hidden" name="form" value="decrease">
+    <div class="card__head"><div class="card__title">{% icon 'user_remove' %} ۳. اعمال اکسل کاهشی (پایان بیمه)</div></div>
+    <div class="card__body">
+      <p class="muted" style="margin:0 0 12px;font-size:13px">همه افراد لیست کاهشی انتخابی (و اعضای خانوارشان) از بیمه‌شدگان خارج و در «بیمه‌های پایان‌یافته» با دلیل (ترک کار) ثبت می‌شوند. قبل از اعمال تایید گرفته می‌شود.</p>
+      {% include "insurance/partials/list_picker.html" with items=dec_form.fields.submission.queryset name="dec-submission" type="radio" empty_text="لیست کاهشی تاییدشده یا ارسال‌شده‌ای نیست." %}
+      {% for e in dec_form.submission.errors %}<span class="field__error">{{ e }}</span>{% endfor %}
+    </div>
+    <div class="card__foot"><button class="btn">{% icon 'arrow_left' 18 %} ادامه</button></div>
+  </form>
+</div>
+
+{# ۴) ثبت دستی #}
+<form class="card" method="post" id="manual" style="margin-bottom:20px">{% csrf_token %}
+  <input type="hidden" name="form" value="manual">
+  <div class="card__head"><div class="card__title">{% icon 'add' %} ۴. ثبت دستی یک بیمه‌شده</div></div>
+  <div class="card__body">
+    {% if manual_form.non_field_errors %}<div class="alert alert--error">{% icon 'close' %}<span>{{ manual_form.non_field_errors|join:" " }}</span></div>{% endif %}
+    <div class="form-grid" style="grid-template-columns:repeat(3,minmax(0,1fr))">
+      {% for field in manual_form %}{% include "insurance/partials/field.html" %}{% endfor %}
+    </div>
+  </div>
+  <div class="card__foot"><button class="btn btn--primary">{% icon 'tick' 18 %} افزودن به بیمه‌شدگان</button></div>
+</form>
+
+<section class="card">
+  <div class="card__head"><div class="card__title">{% icon 'archive' %} الحاقیه‌های ثبت‌شده</div></div>
+  {% if endorsements %}
+  <div class="table-wrap"><table class="table">
+    <thead><tr><th>شماره</th><th>شرکت بیمه</th><th>شماره الحاقیه</th><th>بیمه شد</th><th>بیمه نشد</th><th>فقط در الحاقیه</th><th>وضعیت</th><th>زمان</th></tr></thead>
+    <tbody>{% for e in endorsements %}
+      <tr><td><a class="mono strong" href="{% url 'insurance:endorsement_detail' e.pk %}">{{ e.ref }}</a></td><td>{{ e.insurer|default:"—" }}</td>
+        <td class="num">{{ e.number|default:"—" }}</td><td class="num" style="color:var(--acc-success)">{{ e.matched }}</td>
+        <td class="num" style="color:var(--acc-danger)">{{ e.not_insured }}</td><td class="num">{{ e.extra }}</td>
+        <td>{% badge e.status e.get_status_display %}</td><td class="num muted">{{ e.created_at|jdate }}</td></tr>
+    {% endfor %}</tbody></table></div>
+  {% else %}{% include "insurance/partials/empty.html" with title="هنوز الحاقیه‌ای بارگذاری نشده" icon_name="doc_upload" %}{% endif %}
+</section>
+{% endblock %}

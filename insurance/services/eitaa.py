@@ -44,6 +44,21 @@ class EitaaClient:
             pass
         return ok, body
 
+    def get_me(self):
+        """بررسی اتصال و درستی توکن. خروجی: (ok, متن پاسخ)"""
+        if not self.enabled:
+            return False, "EITAA_TOKEN تنظیم نشده است."
+        try:
+            resp = requests.get(f"{self.base}/{self.token}/getMe", timeout=self.timeout)
+            ok = resp.ok
+            try:
+                ok = ok and bool(resp.json().get("ok", True))
+            except ValueError:
+                ok = False
+            return ok, resp.text[:1000]
+        except requests.RequestException as exc:
+            return False, str(exc)
+
     def send(self, chat_id, text, file_name=None, file_bytes=None):
         """خروجی: (status, response_text)"""
         if not self.enabled:

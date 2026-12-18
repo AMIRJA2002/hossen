@@ -1,0 +1,63 @@
+{% extends "insurance/base.html" %}{% load insurance_tags %}
+{% block title %}{{ endo.ref }}{% endblock %}
+{% block heading %}الحاقیه <span class="mono">{{ endo.ref }}</span>{% endblock %}
+{% block crumbs %}<a href="{% url 'insurance:coverage_home' %}">الحاقیه و ثبت بیمه</a> / <span class="mono">{{ endo.ref }}</span>{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1><span class="mono" style="font-size:22px">{{ endo.ref }}</span> {% badge endo.status endo.get_status_display %}
+    <small>{{ endo.insurer|default:"بدون شرکت بیمه" }}{% if endo.number %} · شماره {{ endo.number }}{% endif %} · بارگذاری در {{ endo.created_at|jdate }} توسط {{ endo.uploaded_by.get_username|default:"—" }}</small></h1>
+  <div class="page-head__actions">
+    <a class="btn" href="{% url 'insurance:endorsement_file' endo.pk %}">{% icon 'excel' 18 %} اکسل الحاقیه</a>
+    <a class="btn btn--ghost" href="{% qs export=1 page='' %}">{% icon 'download' 18 %} خروجی نتیجه</a>
+    {% if endo.status == 'draft' %}
+      <form method="post" action="{% url 'insurance:endorsement_action' endo.pk 'discard' %}" data-confirm="این الحاقیه بدون اعمال کنار گذاشته شود؟">{% csrf_token %}<button class="btn btn--danger">{% icon 'trash' 18 %} کنار گذاشتن</button></form>
+      <form method="post" action="{% url 'insurance:endorsement_action' endo.pk 'apply' %}" data-confirm="{{ endo.matched }} نفر بیمه‌شده ثبت شوند و {{ endo.not_insured }} نفر به‌عنوان بیمه نشده گزارش شوند؟">{% csrf_token %}<button class="btn btn--primary">{% icon 'tick' 18 %} تایید و اعمال</button></form>
+    {% endif %}
+  </div>
+</div>
+
+{% if endo.status == 'draft' %}
+  <div class="alert alert--info">{% icon 'info' %}<span>این فقط پیش‌نمایش مقایسه است. با «تایید و اعمال» افراد ستون سبز بیمه‌شده ثبت می‌شوند و لیست‌های انتخابی «اعمال شده» می‌شوند.</span></div>
+{% endif %}
+
+<section class="card" style="margin-bottom:20px">
+  <div class="metrics">
+    <div class="metric"><div class="metric__label">سطرهای اکسل الحاقیه</div><div class="metric__value">{{ endo.file_rows }}</div></div>
+    <div class="metric"><div class="metric__label">در الحاقیه هست (بیمه شد)</div><div class="metric__value" style="color:var(--acc-success)">{{ endo.matched }}</div></div>
+    <div class="metric"><div class="metric__label">در الحاقیه نیست (بیمه نشد)</div><div class="metric__value" style="color:var(--acc-danger)">{{ endo.not_insured }}</div></div>
+    <div class="metric"><div class="metric__label">فقط در الحاقیه / نامعتبر</div><div class="metric__value" style="color:var(--acc-warning)">{{ endo.extra }}</div></div>
+  </div>
+  <div class="card__body" style="border-top:1px solid var(--ds-border-soft)">
+    <div class="section-title">{% icon 'setting4' 18 %} بررسی ستون‌های اکسل الحاقیه</div>
+    <ul class="list-plain">{% for n in endo.structure_notes %}<li>{{ n }}</li>{% endfor %}</ul>
+    <div class="section-title" style="margin-top:14px">{% icon 'task' 18 %} لیست‌های مقایسه‌شده</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">{% for s in subs %}<a class="tag" href="{% url 'insurance:submission_detail' s.pk %}"><span class="mono">{{ s.ref }}</span>&nbsp;· {{ s.company }}</a>{% endfor %}</div>
+    {% if endo.note %}<p class="muted">{{ endo.note }}</p>{% endif %}
+  </div>
+</section>
+
+<section class="card">
+  <div class="filters">
+    <a class="btn btn--sm {% if not result %}btn--primary{% endif %}" href="?">همه</a>
+    {% for k, l in results %}<a class="btn btn--sm {% if result == k %}btn--primary{% endif %}" href="?result={{ k }}">{{ l }}</a>{% endfor %}
+  </div>
+  {% if items.object_list %}
+  <div class="table-wrap"><table class="table">
+    <thead><tr><th>نتیجه</th><th>کد ملی</th><th>نام</th><th>شرکت</th><th>لیست</th><th>سطر الحاقیه</th><th></th></tr></thead>
+    <tbody>{% for i in items %}
+      <tr><td>{% badge i.result i.get_result_display %}</td>
+        <td>{% if i.employee %}<a class="mono strong" href="{% url 'insurance:employee_detail' i.employee_id %}">{{ i.national_code }}</a>{% else %}<span class="mono">{{ i.national_code }}</span>{% endif %}</td>
+        <td class="strong">{{ i.full_name|default:"—" }}</td><td>{{ i.company|default:"—" }}</td>
+        <td>{% if i.submission %}<a class="mono" href="{% url 'insurance:submission_detail' i.submission_id %}">{{ i.submission.ref }}</a>{% else %}—{% endif %}</td>
+        <td class="num">{{ i.file_row_number|default:"—" }}</td>
+        <td>{% if i.row %}{% include "insurance/partials/details_pop.html" with data=i.row.data %}{% endif %}</td></tr>
+    {% endfor %}</tbody></table></div>
+  {% include "insurance/partials/pagination.html" with page=items %}
+  {% else %}{% include "insurance/partials/empty.html" %}{% endif %}
+</section>
+
+<section class="card" style="margin-top:20px">
+  <div class="card__head"><div class="card__title">{% icon 'clock' %} تاریخچه</div></div>
+  {% include "insurance/partials/timeline.html" with events=events %}
+</section>
+{% endblock %}

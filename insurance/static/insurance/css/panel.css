@@ -506,3 +506,84 @@ dialog.modal::backdrop { background: rgba(37, 40, 43, .35); backdrop-filter: blu
 .metric { border-top: 1px solid var(--ds-border-soft); margin-top: -1px; }
 .topbar__title .mono { font-size: 15px; }
 .cell-notes { min-width: 240px; }
+
+/* --------------------------------------------------------------------------
+   v2: پاپ‌آپ، ریز جزئیات، سوییچ، کارت بیمه‌شدگان، انتخاب لیست‌ها
+   -------------------------------------------------------------------------- */
+dialog.modal--wide { width: min(720px, 94vw); }
+.modal__head { display: flex; align-items: center; gap: 12px; padding: 18px 20px; border-bottom: 1px solid var(--ds-border-soft); }
+.modal__icon { width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; flex: none;
+  background: var(--acc-warning-bg); color: var(--acc-warning); border: 1px solid var(--acc-warning-bd); }
+.modal__title { font-weight: 750; color: var(--ds-text); font-size: 16px; }
+.modal__body { padding: 18px 20px; max-height: 60vh; overflow: auto; }
+.modal__foot { display: flex; gap: 10px; justify-content: flex-start; padding: 14px 20px; border-top: 1px solid var(--ds-border-soft); background: var(--ds-fill-2); flex-wrap: wrap; }
+.modal__foot form { margin: 0; }
+.rule-box { background: var(--acc-warning-bg); border: 1px solid var(--acc-warning-bd); color: var(--acc-warning);
+  border-radius: var(--r-input); padding: 12px 14px; font-size: 13.5px; line-height: 1.9; margin-bottom: 14px; }
+.rule-box strong { color: #7a4b22; }
+.impact { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.impact li { border: 1px solid var(--ds-border-soft); border-radius: var(--r-input); padding: 10px 12px; font-size: 13px; }
+.impact .faint { display: block; margin-top: 4px; }
+
+/* ریز جزئیات: با hover باز می‌شود */
+.pop { display: inline-block; }
+.pop__btn { height: 30px; padding: 0 10px; font-size: 12.5px; }
+.pop__body { display: none; position: fixed; z-index: 60; width: 340px; max-height: 70vh; overflow: auto;
+  background: var(--ds-surface); border: 1px solid var(--ds-border); border-radius: var(--r-card);
+  box-shadow: 0 12px 32px rgba(37, 40, 43, .16); padding: 12px 14px; }
+.pop.is-open .pop__body { display: block; }
+.pop__title { font-weight: 700; color: var(--ds-text); font-size: 13px; margin-bottom: 8px; }
+.kv--sm { grid-template-columns: 130px 1fr; gap: 6px 10px; font-size: 12.5px; }
+.kv--sm dt .mono { font-size: 11px; }
+
+/* سوییچ */
+.switch { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; user-select: none; font-size: 13px; font-weight: 600; color: var(--ds-text-shell); }
+.switch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.switch__track { width: 38px; height: 22px; border-radius: 999px; background: #d9d7e4; position: relative; transition: background .15s; flex: none; }
+.switch__track::after { content: ""; position: absolute; top: 3px; right: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff;
+  box-shadow: 0 1px 2px rgba(0,0,0,.2); transition: transform .15s; }
+.switch input:checked + .switch__track { background: var(--acc-danger); }
+.switch input:checked + .switch__track::after { transform: translateX(-16px); }
+.switch input:focus-visible + .switch__track { outline: 2px solid var(--ds-primary); outline-offset: 2px; }
+.switch.is-busy { opacity: .6; pointer-events: none; }
+
+/* کارت بیمه‌شدگان */
+.emp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; padding: 16px; }
+.emp-card { border: 1px solid var(--ds-border-soft); border-radius: var(--r-card); background: var(--ds-surface); padding: 14px;
+  display: flex; flex-direction: column; gap: 10px; transition: border-color .15s, box-shadow .15s; }
+.emp-card:hover { border-color: var(--ds-border); box-shadow: var(--shadow-card); }
+.emp-card.is-used { border-color: var(--acc-danger-bd); background: linear-gradient(0deg, var(--ds-surface), var(--acc-danger-bg) 140%); }
+.emp-card.is-ended { opacity: .72; }
+.emp-card__head { display: flex; align-items: center; gap: 10px; }
+.emp-card__name { font-weight: 700; color: var(--ds-text); }
+.emp-card__name a { color: inherit; }
+.emp-card__meta { display: flex; flex-wrap: wrap; gap: 6px; }
+.emp-card__rows { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; font-size: 12.5px; }
+.emp-card__rows dt { color: var(--ds-text-muted); }
+.emp-card__rows dd { margin: 0; color: var(--ds-text); }
+.emp-card__foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; border-top: 1px solid var(--ds-border-soft); padding-top: 10px; margin-top: auto; }
+
+/* انتخاب چند لیست با جستجو */
+.picker { border: 1px solid var(--ds-border-muted); border-radius: var(--r-input); overflow: hidden; }
+.picker__search { display: flex; align-items: center; gap: 8px; padding: 0 12px; border-bottom: 1px solid var(--ds-border-soft); background: var(--ds-fill-2); color: var(--ds-text-muted); }
+.picker__search input { border: 0; background: transparent; outline: none; font: inherit; height: 40px; width: 100%; color: var(--ds-text); }
+.picker__list { max-height: 260px; overflow: auto; }
+.picker__item { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-bottom: 1px solid var(--ds-border-soft); cursor: pointer; font-size: 13px; }
+.picker__item:last-child { border-bottom: 0; }
+.picker__item:hover { background: var(--ds-fill-2); }
+.picker__item.is-hidden { display: none; }
+.picker__item:has(input:checked) { background: var(--ds-primary-soft-2); }
+.picker__item .grow { flex: 1; min-width: 0; }
+.picker__foot { padding: 8px 12px; font-size: 12px; color: var(--ds-text-muted); background: var(--ds-fill-2); border-top: 1px solid var(--ds-border-soft); }
+
+/* جدول قوانین ستون‌ها */
+.ds-select--sm { height: 34px; font-size: 12.5px; padding-inline: 10px 28px; }
+.req-forbidden { color: var(--acc-danger); }
+.req-required { color: var(--acc-success); }
+.section-title { font-weight: 750; color: var(--ds-text); font-size: 15px; margin: 6px 0 12px; display: flex; align-items: center; gap: 8px; }
+.cover-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+@media (max-width: 1100px) { .cover-grid { grid-template-columns: 1fr; } }
+.code-val { white-space: nowrap; }
+.emp-card__rows dd.mono { direction: ltr; text-align: right; }
+.picker__item .badge { flex: none; }
+.table td.strong { white-space: nowrap; }

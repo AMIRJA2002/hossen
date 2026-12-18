@@ -1,0 +1,51 @@
+{% extends "insurance/base.html" %}{% load insurance_tags %}
+{% block title %}قوانین اکسل{% endblock %}
+{% block heading %}قوانین اکسل{% endblock %}
+{% block crumbs %}تنظیمات / قوانین اکسل{% endblock %}
+{% block content %}
+<form method="post">{% csrf_token %}
+<div class="page-head">
+  <h1>قوانین ستون‌های اکسل<small>کدام ستون باید پر باشد، کدام باید خالی بماند (ستون‌های قرمز فایل نمونه) و کدام کدها فعلاً مجازند</small></h1>
+  <div class="page-head__actions">
+    {% if user.is_staff %}<a class="btn btn--ghost" href="{% url 'admin:insurance_columnrule_changelist' %}">{% icon 'setting' 18 %} پنل ادمین</a>{% endif %}
+    <button class="btn btn--primary" {% if not user.is_staff %}disabled title="فقط کاربر مدیر"{% endif %}>{% icon 'tick' 18 %} ذخیره تغییرات</button>
+  </div>
+</div>
+
+<div class="grid grid--main">
+  <section class="card">
+    <div class="card__head"><div class="card__title">{% icon 'excel' %} ۳۲ ستون قالب</div>
+      <span class="muted" style="font-size:13px"><span class="req-forbidden">باید خالی باشد</span> · <span class="req-required">باید پر باشد</span> · اختیاری</span></div>
+    <div class="table-wrap"><table class="table">
+      <thead><tr><th>ستون</th><th>عنوان</th><th>اکسل افزایشی</th><th>اکسل کاهشی</th></tr></thead>
+      <tbody>{% for g in grid %}
+        <tr><td class="mono strong">{{ g.column }}</td><td>{{ g.label }}</td>
+          <td>{% if g.increase %}<select class="ds-select ds-select--sm req-{{ g.increase.requirement }}" name="rule-{{ g.increase.pk }}">
+            {% for k, l in requirements %}<option value="{{ k }}" {% if g.increase.requirement == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>{% endif %}</td>
+          <td>{% if g.decrease %}<select class="ds-select ds-select--sm req-{{ g.decrease.requirement }}" name="rule-{{ g.decrease.pk }}">
+            {% for k, l in requirements %}<option value="{{ k }}" {% if g.decrease.requirement == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>{% endif %}</td></tr>
+      {% endfor %}</tbody></table></div>
+  </section>
+
+  <aside class="stack">
+    <section class="card">
+      <div class="card__head"><div class="card__title">{% icon 'setting4' %} تنظیمات عمومی</div></div>
+      <div class="card__body form-grid" style="grid-template-columns:1fr">
+        {% for field in form %}{% include "insurance/partials/field.html" %}{% endfor %}
+      </div>
+    </section>
+    <section class="card">
+      <div class="card__head"><div class="card__title">{% icon 'task' %} کدهای مجاز</div></div>
+      <div class="table-wrap"><table class="table">
+        <thead><tr><th>ستون</th><th>مقدار</th><th>معنی</th><th>مجاز</th></tr></thead>
+        <tbody>{% for c in codes %}
+          <tr><td class="mono">{{ c.column }}{% if c.kind %} <span class="faint">({{ c.get_kind_display }})</span>{% endif %}</td>
+            <td class="mono strong">{{ c.value|default:"خالی" }}</td><td>{{ c.title }}</td>
+            <td><input type="checkbox" class="ds-check" name="code-{{ c.pk }}" value="1" {% if c.is_active %}checked{% endif %} aria-label="مجاز بودن {{ c.column }} {{ c.value }}"></td></tr>
+        {% endfor %}</tbody></table></div>
+      <div class="card__body muted" style="font-size:12.5px">افزودن کد جدید (مثلا دلیل کاهش جدید) از پنل ادمین ← «کدهای مجاز ستون‌ها».</div>
+    </section>
+  </aside>
+</div>
+</form>
+{% endblock %}
